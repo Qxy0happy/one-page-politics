@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../models/knowledge_point.dart';
+import '../../providers/knowledge_provider.dart';
 import '../../theme/app_theme.dart';
 
 class KnowledgeDetailPage extends StatefulWidget {
@@ -23,6 +27,10 @@ class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(context.read<KnowledgeProvider>().markRead(widget.point.id));
+    });
     final subPointId = widget.highlightSubPointId;
     if (subPointId == null) return;
     final key = GlobalKey();
@@ -45,9 +53,25 @@ class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
     final brightness = Theme.of(context).brightness;
     final theme = Theme.of(context);
     final muted = AppColors.muted(brightness);
+    final provider = context.watch<KnowledgeProvider>();
+    final progress = provider.progressFor(point.id);
+    final starred = progress.isStarred;
 
     return Scaffold(
-      appBar: AppBar(title: Text('知识点 ${point.id}')),
+      appBar: AppBar(
+        title: Text('知识点 ${point.id}'),
+        actions: [
+          IconButton(
+            key: const Key('knowledgeDetailStar'),
+            tooltip: starred ? '取消标星' : '标星',
+            onPressed: () => unawaited(provider.toggleStar(point.id)),
+            icon: Icon(
+              starred ? Icons.star : Icons.star_border,
+              color: starred ? AppColors.amber : null,
+            ),
+          ),
+        ],
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         child: Column(
@@ -66,6 +90,8 @@ class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
               children: [
                 _Tag(text: point.subject.label),
                 _Tag(text: point.pageLabel),
+                _Tag(text: progress.isRead ? '已读' : '未读'),
+                _Tag(text: '复习 ${progress.reviewCount} 次'),
                 if (point.subPoints.isNotEmpty)
                   _Tag(text: '子知识点 ${point.subPoints.length}'),
               ],

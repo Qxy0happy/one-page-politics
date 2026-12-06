@@ -12,21 +12,24 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late MemoryKnowledgeStorage storage;
+  late MemoryKnowledgeProgressStorage progressStorage;
   late KnowledgeProvider provider;
 
   setUp(() async {
     storage = MemoryKnowledgeStorage();
+    progressStorage = MemoryKnowledgeProgressStorage();
     provider = KnowledgeProvider(
       storage: storage,
       parser: KnowledgePointParser(),
+      progressStorage: progressStorage,
     );
     await provider.load();
   });
 
-  Widget app(Widget home) {
+  Widget app(Widget home, {Brightness brightness = Brightness.light}) {
     return ChangeNotifierProvider<KnowledgeProvider>.value(
       value: provider,
-      child: MaterialApp(theme: buildAppTheme(Brightness.light), home: home),
+      child: MaterialApp(theme: buildAppTheme(brightness), home: home),
     );
   }
 
@@ -111,6 +114,7 @@ void main() {
     provider = KnowledgeProvider(
       storage: storage,
       parser: KnowledgePointParser(),
+      progressStorage: progressStorage,
     );
     await provider.load();
     await provider.importMarkdown(
@@ -233,6 +237,172 @@ void main() {
     await tester.tap(find.byKey(const Key('knowledgeJumpButton')));
     await tester.pumpAndSettle();
     expect(find.textContaining('请输入 3 位'), findsOneWidget);
+  });
+
+  testWidgets('打开详情标记已读并只计一次复习，重建与换主题不重复', (tester) async {
+    await provider.importMarkdown(
+      fileName: 'review.md',
+      text: sampleReviewMarkdown,
+    );
+    await tester.pumpWidget(app(const KnowledgeListPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('未读 2'), findsOneWidget);
+    expect(find.text('标星 0'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('knowledgePoint-001')));
+    await tester.pumpAndSettle();
+
+    expect(provider.isRead('001'), isTrue);
+    expect(provider.progressFor('001').reviewCount, 1);
+    expect(find.text('已读'), findsOneWidget);
+    expect(find.text('复习 1 次'), findsOneWidget);
+
+    await provider.toggleStar('001');
+    await tester.pumpAndSettle();
+    expect(provider.progressFor('001').reviewCount, 1);
+
+    await tester.pumpWidget(
+      app(const KnowledgeListPage(), brightness: Brightness.dark),
+    );
+    await tester.pumpAndSettle();
+    expect(provider.progressFor('001').reviewCount, 1);
+    expect(find.text('复习 1 次'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('未读 1'), findsOneWidget);
+    expect(find.text('标星 1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('knowledgePoint-001')));
+    await tester.pumpAndSettle();
+    expect(provider.progressFor('001').reviewCount, 2);
+    expect(find.text('复习 2 次'), findsOneWidget);
+  });
+
+  testWidgets('列表与详情都能切换标星并立即持久化', (tester) async {
+    await provider.importMarkdown(
+      fileName: 'review.md',
+      text: sampleReviewMarkdown,
+    );
+    await tester.pumpWidget(app(const KnowledgeListPage()));
+    await tester.pumpAndSettle();
+
+    Icon listStarIcon() => tester.widget<Icon>(
+      find.descendant(
+        of: find.byKey(const Key('knowledgeStar-001')),
+        matching: find.byType(Icon),
+      ),
+    );
+    expect(listStarIcon().icon, Icons.star_border);
+
+    await tester.tap(find.byKey(const Key('knowledgeStar-001')));
+    await tester.pumpAndSettle();
+
+    expect(provider.isStarred('001'), isTrue);
+    expect(progressStorage.saved!['001']!.isStarred, isTrue);
+    expect(listStarIcon().icon, Icons.star);
+
+    await tester.tap(find.byKey(const Key('knowledgePoint-001')));
+    await tester.pumpAndSettle();
+
+    Icon detailStarIcon() => tester.widget<Icon>(
+      find.descendant(
+        of: find.byKey(const Key('knowledgeDetailStar')),
+        matching: find.byType(Icon),
+      ),
+    );
+    expect(detailStarIcon().icon, Icons.star);
+
+    await tester.tap(find.byKey(const Key('knowledgeDetailStar')));
+    await tester.pumpAndSettle();
+
+    expect(provider.isStarred('001'), isFalse);
+    expect(detailStarIcon().icon, Icons.star_border);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(listStarIcon().icon, Icons.star_border);
+  });
+
+  testWidgets('状态筛选计数与科目、搜索可叠加', (tester) async {
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+    await provider.markRead('001');
+    await provider.toggleStar('037');
+
+    await tester.pumpWidget(app(const KnowledgeListPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('未读 3'), findsOneWidget);
+    expect(find.text('标星 1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('knowledgeFilter-unread')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('knowledgePoint-001')), findsNothing);
+    expect(find.byKey(const Key('knowledgePoint-002')), findsOneWidget);
+    expect(find.byKey(const Key('knowledgePoint-037')), findsOneWidget);
+    expect(find.byKey(const Key('knowledgePoint-095')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('knowledgeFilter-starred')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('knowledgePoint-037')), findsOneWidget);
+    expect(find.byKey(const Key('knowledgePoint-001')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('knowledgeSubject-mayuan')));
+    await tester.pumpAndSettle();
+    expect(find.text('没有符合筛选的知识点'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('knowledgeFilter-all')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('knowledgeSearchField')),
+      '高质量发展',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('knowledgeHit-001')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('knowledgeFilter-starred')));
+    await tester.pumpAndSettle();
+    expect(find.text('没有匹配的知识点'), findsOneWidget);
+  });
+
+  testWidgets('筛选状态下编号跳转与子知识点搜索定位仍有效', (tester) async {
+    await provider.importMarkdown(fileName: '长条目.md', text: longReviewMarkdown);
+    await provider.markRead('001');
+
+    await tester.pumpWidget(app(const KnowledgeListPage()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('knowledgeFilter-unread')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('knowledgePoint-001')), findsNothing);
+
+    await tester.enterText(find.byKey(const Key('knowledgeJumpField')), '001');
+    await tester.tap(find.byKey(const Key('knowledgeJumpButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('知识点 001'), findsOneWidget);
+    expect(provider.progressFor('001').reviewCount, 2);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('knowledgeFilter-all')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('knowledgeSearchField')),
+      '命中文本',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('knowledgeHit-001')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('knowledgeHit-001')));
+    await tester.pumpAndSettle();
+    final target = find.byKey(const ValueKey('knowledgeSubPoint-001.1'));
+    expect(target, findsOneWidget);
+    expect(tester.getTopLeft(target).dy, inInclusiveRange(0, 599));
   });
 }
 

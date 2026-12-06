@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
@@ -51,6 +52,7 @@ class KnowledgeListPage extends StatelessWidget {
             children: [
               _IndexPanel(provider: provider),
               _SearchPanel(provider: provider),
+              _StatusFilterBar(provider: provider),
               _FilterBar(provider: provider),
               Expanded(child: _ResultList(provider: provider)),
             ],
@@ -339,12 +341,48 @@ class _ResultList extends StatelessWidget {
 
     final points = provider.filteredPoints;
     if (points.isEmpty) {
-      return const Center(child: Text('没有该科目的知识点'));
+      return const Center(child: Text('没有符合筛选的知识点'));
     }
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 16),
       itemCount: points.length,
       itemBuilder: (context, index) => _PointTile(point: points[index]),
+    );
+  }
+}
+
+class _StatusFilterBar extends StatelessWidget {
+  const _StatusFilterBar({required this.provider});
+
+  final KnowledgeProvider provider;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = {
+      KnowledgeFilter.all: provider.totalCount,
+      KnowledgeFilter.unread: provider.unreadCount,
+      KnowledgeFilter.starred: provider.starredCount,
+    };
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Row(
+        children: [
+          for (final filter in KnowledgeFilter.values) ...[
+            if (filter.index > 0) const SizedBox(width: 8),
+            ChoiceChip(
+              key: Key('knowledgeFilter-${filter.name}'),
+              label: Text(
+                filter == KnowledgeFilter.all
+                    ? filter.label
+                    : '${filter.label} ${counts[filter]}',
+              ),
+              selected: provider.filter == filter,
+              onSelected: (_) => provider.setFilter(filter),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -363,7 +401,7 @@ class _FilterBar extends StatelessWidget {
         children: [
           ChoiceChip(
             key: const Key('knowledgeSubject-all'),
-            label: const Text('全部'),
+            label: const Text('全部科目'),
             selected: provider.subjectFilter == null,
             onSelected: (_) => provider.setSubjectFilter(null),
           ),
@@ -390,6 +428,8 @@ class _PointTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
+    final provider = context.watch<KnowledgeProvider>();
+    final starred = provider.isStarred(point.id);
     final parts = [point.subject.label, point.pageLabel];
     if (point.subPoints.isNotEmpty) {
       parts.add('子知识点 ${point.subPoints.length}');
@@ -403,7 +443,21 @@ class _PointTile extends StatelessWidget {
           parts.join(' · '),
           style: TextStyle(color: AppColors.muted(brightness)),
         ),
-        trailing: const Icon(Icons.chevron_right),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              key: Key('knowledgeStar-${point.id}'),
+              tooltip: starred ? '取消标星' : '标星',
+              onPressed: () => unawaited(provider.toggleStar(point.id)),
+              icon: Icon(
+                starred ? Icons.star : Icons.star_border,
+                color: starred ? AppColors.amber : null,
+              ),
+            ),
+            const Icon(Icons.chevron_right),
+          ],
+        ),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (context) => KnowledgeDetailPage(point: point),

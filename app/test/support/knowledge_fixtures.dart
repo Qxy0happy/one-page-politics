@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:one_page_politics/models/knowledge_point.dart';
+import 'package:one_page_politics/models/knowledge_progress.dart';
 import 'package:one_page_politics/services/knowledge_point_storage.dart';
+import 'package:one_page_politics/services/knowledge_progress_storage.dart';
 
 KnowledgePoint knowledgePoint({
   required String id,
@@ -220,6 +222,27 @@ class MemoryKnowledgeStorage extends KnowledgePointStorage {
   @override
   Future<void> save(List<KnowledgePoint> points) async {
     saved = List.unmodifiable(points);
+  }
+
+  @override
+  Future<void> clear() async {
+    saved = null;
+  }
+}
+
+/// 组件测试用的内存进度存储，行为与真实文件一致但不落盘。
+class MemoryKnowledgeProgressStorage extends KnowledgeProgressStorage {
+  MemoryKnowledgeProgressStorage()
+    : super(directory: () async => Directory.systemTemp);
+
+  Map<String, KnowledgeProgress>? saved;
+
+  @override
+  Future<Map<String, KnowledgeProgress>> load() async => saved ?? const {};
+
+  @override
+  Future<void> save(Map<String, KnowledgeProgress> progress) async {
+    saved = Map.unmodifiable(progress);
   }
 
   @override

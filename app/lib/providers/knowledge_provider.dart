@@ -1,8 +1,21 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/knowledge_point.dart';
+import '../models/knowledge_progress.dart';
 import '../services/knowledge_point_parser.dart';
 import '../services/knowledge_point_storage.dart';
+import '../services/knowledge_progress_storage.dart';
+
+/// 列表的阅读状态筛选；与科目筛选、搜索可叠加。
+enum KnowledgeFilter { all, unread, starred }
+
+extension KnowledgeFilterX on KnowledgeFilter {
+  String get label => switch (this) {
+    KnowledgeFilter.all => '全部',
+    KnowledgeFilter.unread => '未读',
+    KnowledgeFilter.starred => '标星',
+  };
+}
 
 class KnowledgeImportResult {
   const KnowledgeImportResult({
@@ -32,31 +45,56 @@ class KnowledgeSearchHit {
 
 /// 知识点只读库；与条目 Provider、进度和反射场完全分离。
 class KnowledgeProvider extends ChangeNotifier {
-  KnowledgeProvider({required this.storage, required this.parser});
+  KnowledgeProvider({
+    required this.storage,
+    required this.parser,
+    required this.progressStorage,
+  });
 
   final KnowledgePointStorage storage;
   final KnowledgePointParser parser;
+  final KnowledgeProgressStorage progressStorage;
 
   List<KnowledgePoint> _points = const [];
+  Map<String, KnowledgeProgress> _progress = const {};
   KnowledgeSubject? _subjectFilter;
+  KnowledgeFilter _filter = KnowledgeFilter.all;
   String _query = '';
   bool _loading = true;
   String? _error;
+  Future<void>? _progressWrite;
 
   List<KnowledgePoint> get points => _points;
   KnowledgeSubject? get subjectFilter => _subjectFilter;
+  KnowledgeFilter get filter => _filter;
   String get query => _query;
   bool get loading => _loading;
   String? get error => _error;
   int get totalCount => _points.length;
   int get totalSubPointCount =>
       _points.fold(0, (sum, point) => sum + point.subPoints.length);
+  int get unreadCount => _points.where((point) => !isRead(point.id)).length;
+  int get starredCount => _points.where((point) => isStarred(point.id)).length;
+
+  KnowledgeProgress progressFor(String id) =>
+      _progress[id] ?? KnowledgeProgress(id: id);
+
+  bool isRead(String id) => progressFor(id).isRead;
+
+  bool isStarred(String id) => progressFor(id).isStarred;
 
   List<KnowledgePoint> get filteredPoints {
     final subject = _subjectFilter;
-    if (subject == null) return _points;
+    if (subject == null && _filter == KnowledgeFilter.all) return _points;
     return _points
-        .where((point) => point.subject == subject)
+        .where((point) {
+          if (subject != null && point.subject != subject) return false;
+          return switch (_filter) {
+            KnowledgeFilter.all => true,
+            KnowledgeFilter.unread => !isRead(point.id),
+            KnowledgeFilter.starred => isStarred(point.id),
+          };
+        })
         .toList(growable: false);
   }
 
@@ -141,7 +179,53 @@ class KnowledgeProvider extends ChangeNotifier {
       _points = const [];
       _error = error.toString();
     }
+    try {
+      _progress = await progressStorage.load();
+    } catch (_) {
+      // 进度文件问题不应挡住只读知识点库；损坏文件已由存储层隔离。
+      _progress = const {};
+    }
     _loading = false;
+    notifyListeners();
+  }
+
+  /// 打开一次知识点详情：标记已读并累加一次复习次数。
+  Future<void> markRead(String id) {
+    final current = progressFor(id);
+    _progress = {
+      ..._progress,
+      id: current.copyWith(isRead: true, reviewCount: current.reviewCount + 1),
+    };
+    notifyListeners();
+    return _persistProgress();
+  }
+
+  Future<void> toggleStar(String id) {
+    final current = progressFor(id);
+    _progress = {
+      ..._progress,
+      id: current.copyWith(isStarred: !current.isStarred),
+    };
+    notifyListeners();
+    return _persistProgress();
+  }
+
+  /// 串行写入完整进度快照，避免快速连续操作互相覆盖。
+  Future<void> _persistProgress() {
+    final snapshot = Map<String, KnowledgeProgress>.unmodifiable(_progress);
+    final previous = _progressWrite;
+    final write =
+        (previous == null
+                ? Future<void>.value()
+                : previous.catchError((Object _) {}))
+            .then((_) => progressStorage.save(snapshot));
+    _progressWrite = write;
+    return write;
+  }
+
+  void setFilter(KnowledgeFilter filter) {
+    if (_filter == filter) return;
+    _filter = filter;
     notifyListeners();
   }
 

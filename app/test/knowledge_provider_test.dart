@@ -3,23 +3,30 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_page_politics/models/knowledge_point.dart';
+import 'package:one_page_politics/models/knowledge_progress.dart';
 import 'package:one_page_politics/providers/knowledge_provider.dart';
 import 'package:one_page_politics/services/knowledge_point_parser.dart';
 import 'package:one_page_politics/services/knowledge_point_storage.dart';
+import 'package:one_page_politics/services/knowledge_progress_storage.dart';
 
 import 'support/knowledge_fixtures.dart';
 
 void main() {
   late Directory directory;
   late KnowledgePointStorage storage;
+  late KnowledgeProgressStorage progressStorage;
   late KnowledgeProvider provider;
 
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('knowledge_provider_');
     storage = KnowledgePointStorage(directory: () async => directory);
+    progressStorage = KnowledgeProgressStorage(
+      directory: () async => directory,
+    );
     provider = KnowledgeProvider(
       storage: storage,
       parser: KnowledgePointParser(),
+      progressStorage: progressStorage,
     );
   });
 
@@ -142,6 +149,7 @@ void main() {
     final reloaded = KnowledgeProvider(
       storage: storage,
       parser: KnowledgePointParser(),
+      progressStorage: progressStorage,
     );
     await reloaded.load();
     expect(reloaded.points.map((point) => point.id), [
@@ -258,5 +266,177 @@ void main() {
 
     expect(provider.points, isEmpty);
     expect(provider.error, contains('版本不兼容'));
+  });
+
+  test('标记已读累加复习次数并立即持久化', () async {
+    await provider.load();
+    await provider.importMarkdown(
+      fileName: 'review.md',
+      text: sampleReviewMarkdown,
+    );
+
+    expect(provider.isRead('001'), isFalse);
+    expect(provider.progressFor('001').reviewCount, 0);
+
+    await provider.markRead('001');
+
+    expect(provider.isRead('001'), isTrue);
+    expect(provider.progressFor('001').reviewCount, 1);
+
+    await provider.markRead('001');
+
+    expect(provider.progressFor('001').reviewCount, 2);
+    expect((await progressStorage.load())['001']!.reviewCount, 2);
+  });
+
+  test('标星切换立即持久化，重启后已读与标星恢复', () async {
+    await provider.load();
+    await provider.importMarkdown(
+      fileName: 'review.md',
+      text: sampleReviewMarkdown,
+    );
+    await provider.markRead('001');
+
+    await provider.toggleStar('001');
+
+    expect(provider.isStarred('001'), isTrue);
+    expect((await progressStorage.load())['001']!.isStarred, isTrue);
+
+    final reloaded = KnowledgeProvider(
+      storage: storage,
+      parser: KnowledgePointParser(),
+      progressStorage: progressStorage,
+    );
+    await reloaded.load();
+    expect(reloaded.isRead('001'), isTrue);
+    expect(reloaded.isStarred('001'), isTrue);
+    expect(reloaded.progressFor('001').reviewCount, 1);
+
+    await reloaded.toggleStar('001');
+
+    expect(reloaded.isStarred('001'), isFalse);
+    final again = KnowledgeProvider(
+      storage: storage,
+      parser: KnowledgePointParser(),
+      progressStorage: progressStorage,
+    );
+    await again.load();
+    expect(again.isStarred('001'), isFalse);
+  });
+
+  test('全部/未读/标星筛选与计数，可组合科目和搜索', () async {
+    await provider.load();
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+    await provider.markRead('001');
+    await provider.toggleStar('037');
+
+    expect(provider.unreadCount, 3);
+    expect(provider.starredCount, 1);
+
+    provider.setFilter(KnowledgeFilter.unread);
+    expect(provider.filteredPoints.map((point) => point.id), [
+      '002',
+      '037',
+      '095',
+    ]);
+
+    provider.setFilter(KnowledgeFilter.starred);
+    expect(provider.filteredPoints.single.id, '037');
+
+    provider.setFilter(KnowledgeFilter.all);
+    expect(provider.filteredPoints, hasLength(4));
+
+    provider.setQuery('高质量发展');
+    expect(provider.searchHits.single.point.id, '001');
+
+    provider.setFilter(KnowledgeFilter.unread);
+    expect(provider.searchHits, isEmpty);
+
+    provider.setFilter(KnowledgeFilter.all);
+    provider.setSubjectFilter(KnowledgeSubject.shigang);
+    expect(provider.searchHits, isEmpty);
+
+    provider.setSubjectFilter(KnowledgeSubject.mayuan);
+    expect(provider.searchHits.single.point.id, '001');
+
+    provider.setFilter(KnowledgeFilter.starred);
+    expect(provider.searchHits, isEmpty);
+  });
+
+  test('筛选不影响编号查找', () async {
+    await provider.load();
+    await provider.importMarkdown(
+      fileName: 'review.md',
+      text: sampleReviewMarkdown,
+    );
+    await provider.markRead('001');
+    provider.setFilter(KnowledgeFilter.unread);
+    provider.setQuery('不存在的文本');
+
+    expect(provider.pointById('001')?.title, '马恩第一个无产阶级政党');
+  });
+
+  test('库中不存在的孤儿进度在导入与重启后保留且不计入计数', () async {
+    await progressStorage.save({
+      '999': const KnowledgeProgress(
+        id: '999',
+        isRead: true,
+        isStarred: true,
+        reviewCount: 4,
+      ),
+    });
+
+    await provider.load();
+    await provider.importMarkdown(
+      fileName: 'review.md',
+      text: sampleReviewMarkdown,
+    );
+
+    expect(provider.progressFor('999').isStarred, isTrue);
+    expect(provider.progressFor('999').reviewCount, 4);
+    expect(provider.starredCount, 0);
+
+    final reloaded = KnowledgeProvider(
+      storage: storage,
+      parser: KnowledgePointParser(),
+      progressStorage: progressStorage,
+    );
+    await reloaded.load();
+    expect(reloaded.progressFor('999').reviewCount, 4);
+  });
+
+  test('知识点进度不读写 549 条目文件', () async {
+    final items = File('${directory.path}/knowledge_items.json')
+      ..writeAsStringSync(
+        jsonEncode({
+          'schemaVersion': 1,
+          'items': [
+            {'id': 'sentinel', 'isStarred': true, 'reviewCount': 7},
+          ],
+        }),
+      );
+    final before = items.readAsStringSync();
+
+    await provider.load();
+    await provider.importMarkdown(
+      fileName: 'review.md',
+      text: sampleReviewMarkdown,
+    );
+    await provider.markRead('001');
+    await provider.toggleStar('001');
+
+    expect(items.readAsStringSync(), before);
+    final progressFile = File(
+      '${directory.path}/knowledge_point_progress.json',
+    );
+    final raw = jsonDecode(progressFile.readAsStringSync());
+    final ids = (raw['progress'] as List)
+        .map((entry) => (entry as Map)['id'])
+        .toSet();
+    expect(ids, {'001'});
   });
 }
