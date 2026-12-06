@@ -86,10 +86,9 @@ void main() {
     await tester.pumpWidget(
       app(
         KnowledgeListPage(
-          pickFile: () async => const KnowledgeImportFile(
-            name: 'bad.md',
-            content: brokenReviewMarkdown,
-          ),
+          pickFiles: () async => const [
+            KnowledgeSourceFile(fileName: 'bad.md', text: brokenReviewMarkdown),
+          ],
         ),
       ),
     );
@@ -127,6 +126,113 @@ void main() {
     expect(find.text('知识点 037'), findsOneWidget);
     expect(find.text('[图] 史纲整体脉络'), findsOneWidget);
     expect(find.text('p.18'), findsOneWidget);
+  });
+
+  testWidgets('索引显示计算出的知识点、子知识点与分科计数', (tester) async {
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+
+    await tester.pumpWidget(app(const KnowledgeListPage()));
+    await tester.pumpAndSettle();
+
+    String value(String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
+    expect(value('knowledgeIndexPointsValue'), '4');
+    expect(value('knowledgeIndexSubPointsValue'), '3');
+    expect(value('knowledgeSubjectCount-mayuan'), '2');
+    expect(value('knowledgeSubjectCount-shigang'), '1');
+    expect(value('knowledgeSubjectCount-qita'), '1');
+  });
+
+  testWidgets('一次导入多份文件并提示新增数量', (tester) async {
+    await tester.pumpWidget(
+      app(
+        KnowledgeListPage(
+          pickFiles: () async => const [
+            KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+            KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+            KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('knowledgeImportButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('导入完成：新增 4，更新 0'), findsOneWidget);
+    expect(provider.points, hasLength(4));
+    expect(storage.saved, hasLength(4));
+  });
+
+  testWidgets('取消选择文件时不写入', (tester) async {
+    await tester.pumpWidget(
+      app(KnowledgeListPage(pickFiles: () async => null)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('knowledgeImportButton')));
+    await tester.pumpAndSettle();
+
+    expect(storage.saved, isNull);
+    expect(find.text('还没有知识点'), findsOneWidget);
+  });
+
+  testWidgets('搜索命中子知识点后打开详情并高亮滚动定位', (tester) async {
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '长条目.md', text: longReviewMarkdown),
+    ]);
+    await tester.pumpWidget(app(const KnowledgeListPage()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('knowledgeSearchField')),
+      '命中文本',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('knowledgeHit-001')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('knowledgeHit-001')));
+    await tester.pumpAndSettle();
+
+    final target = find.byKey(const ValueKey('knowledgeSubPoint-001.1'));
+    expect(target, findsOneWidget);
+    expect(tester.widget<Container>(target).decoration, isNotNull);
+    expect(find.text('命中文本'), findsOneWidget);
+    final top = tester.getTopLeft(target).dy;
+    expect(top, inInclusiveRange(0, 599));
+  });
+
+  testWidgets('编号跳转打开知识点，非法或不存在编号给出提示', (tester) async {
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+    await tester.pumpWidget(app(const KnowledgeListPage()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('knowledgeJumpField')), '037');
+    await tester.tap(find.byKey(const Key('knowledgeJumpButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('知识点 037'), findsOneWidget);
+    expect(find.text('037 · 史纲整体脉络'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('knowledgeJumpField')), '999');
+    await tester.tap(find.byKey(const Key('knowledgeJumpButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('没有编号为 999 的知识点'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('knowledgeJumpField')), '1');
+    await tester.tap(find.byKey(const Key('knowledgeJumpButton')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('请输入 3 位'), findsOneWidget);
   });
 }
 

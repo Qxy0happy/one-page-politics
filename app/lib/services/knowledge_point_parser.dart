@@ -15,11 +15,23 @@ class KnowledgeParseError {
   String toString() => '$fileName:$line: $message';
 }
 
+class KnowledgeSourceFile {
+  const KnowledgeSourceFile({required this.fileName, required this.text});
+
+  final String fileName;
+  final String text;
+}
+
 class KnowledgeParseResult {
-  const KnowledgeParseResult({required this.points, required this.errors});
+  const KnowledgeParseResult({
+    required this.points,
+    required this.errors,
+    this.idLines = const {},
+  });
 
   final List<KnowledgePoint> points;
   final List<KnowledgeParseError> errors;
+  final Map<String, int> idLines;
 
   bool get isValid => errors.isEmpty;
 }
@@ -42,6 +54,8 @@ class KnowledgePointParser {
     final errors = <KnowledgeParseError>[];
     final points = <KnowledgePoint>[];
     final seenIds = <String>{};
+    final idLines = <String, int>{};
+    _Envelope? envelope;
     final lines = text.split('\n');
 
     void fail(int line, String message) {
@@ -161,6 +175,48 @@ class KnowledgePointParser {
       current = null;
     }
 
+    void beginEnvelope(String label, int start, int end, int lineNumber) {
+      final subject = knowledgeSubjectForLabel(label);
+      if (subject == null) {
+        fail(lineNumber, '未知科目标签：$label');
+      }
+      if (start > end) {
+        fail(lineNumber, '一级标题编号范围错误：$start–$end');
+      }
+      envelope = _Envelope(
+        subject: subject,
+        start: start,
+        end: end,
+        headingLine: lineNumber,
+      );
+    }
+
+    void closeEnvelope() {
+      final currentEnvelope = envelope;
+      if (currentEnvelope == null) return;
+      envelope = null;
+      if (errors.isNotEmpty) return;
+      final start = currentEnvelope.start;
+      final end = currentEnvelope.end;
+      if (start == null || end == null) return;
+      for (var number = start; number <= end; number++) {
+        final expected = number.toString().padLeft(3, '0');
+        final index = number - start;
+        final actual = index < currentEnvelope.ids.length
+            ? currentEnvelope.ids[index]
+            : null;
+        if (actual != expected) {
+          fail(
+            currentEnvelope.headingLine,
+            '知识点编号不连续：本段应为 ${start.toString().padLeft(3, '0')}–'
+            '${end.toString().padLeft(3, '0')}，'
+            '第 ${index + 1} 条应为 $expected，实际 ${actual ?? '缺失'}',
+          );
+          return;
+        }
+      }
+    }
+
     void beginEntry(String id, String title, int lineNumber) {
       flushParagraph();
       if (current != null) finalize(line: lineNumber);
@@ -169,8 +225,33 @@ class KnowledgePointParser {
       } else if (pendingAnchor != id) {
         fail(lineNumber, '锚点编号与标题不一致：kp-$pendingAnchor 对应 $id');
       }
-      if (!seenIds.add(id)) {
+      final isDuplicate = !seenIds.add(id);
+      if (isDuplicate) {
         fail(lineNumber, '重复知识点 ID：$id');
+      }
+      idLines[id] = lineNumber;
+      final currentEnvelope = envelope;
+      if (currentEnvelope == null) {
+        fail(lineNumber, '缺少一级标题：## $id · $title');
+      } else {
+        final number = int.tryParse(id);
+        final start = currentEnvelope.start;
+        final end = currentEnvelope.end;
+        if (number != null && start != null && end != null) {
+          if (number < start || number > end) {
+            fail(lineNumber, '知识点编号超出本段范围 $start–$end：$id');
+          } else if (!isDuplicate) {
+            final expected = start + currentEnvelope.ids.length;
+            if (number != expected) {
+              fail(
+                lineNumber,
+                '知识点编号不连续：期望 '
+                '${expected.toString().padLeft(3, '0')}，实际 $id',
+              );
+            }
+          }
+        }
+        currentEnvelope.ids.add(id);
       }
       pendingAnchor = null;
       current = _EntryBuilder(id: id, title: title, headingLine: lineNumber);
@@ -191,6 +272,18 @@ class KnowledgePointParser {
           started = true;
           pendingAnchor = anchor.group(1);
           pendingAnchorLine = lineNumber;
+        } else if (line.startsWith('# ') && !line.startsWith('## ')) {
+          final heading = _fileHeading.firstMatch(line);
+          if (heading == null) {
+            fail(lineNumber, '无法识别的一级标题：$line');
+          } else {
+            beginEnvelope(
+              heading.group(1)!,
+              int.parse(heading.group(2)!),
+              int.parse(heading.group(3)!),
+              lineNumber,
+            );
+          }
         }
         continue;
       }
@@ -221,8 +314,17 @@ class KnowledgePointParser {
           pendingAnchor = null;
         }
         if (current != null) finalize(line: lineNumber);
-        if (_fileHeading.firstMatch(line) == null) {
+        closeEnvelope();
+        final fileHeading = _fileHeading.firstMatch(line);
+        if (fileHeading == null) {
           fail(lineNumber, '无法识别的一级标题：$line');
+        } else {
+          beginEnvelope(
+            fileHeading.group(1)!,
+            int.parse(fileHeading.group(2)!),
+            int.parse(fileHeading.group(3)!),
+            lineNumber,
+          );
         }
         continue;
       }
@@ -297,6 +399,16 @@ class KnowledgePointParser {
         final subject = knowledgeSubjectForLabel(label);
         if (subject == null) {
           fail(lineNumber, '未知科目标签：$label');
+        } else {
+          final currentEnvelope = envelope;
+          if (currentEnvelope?.subject != null &&
+              subject != currentEnvelope!.subject) {
+            fail(
+              lineNumber,
+              '元数据科目与一级标题不一致：$label ≠ '
+              '${currentEnvelope.subject!.label}',
+            );
+          }
         }
         entry.subject = subject;
         if (metadata.group(4) != null) {
@@ -379,8 +491,50 @@ class KnowledgePointParser {
     }
     if (!started) {
       fail(1, '未找到知识点锚点：<a id="kp-NNN"></a>');
+    } else {
+      closeEnvelope();
     }
 
+    if (errors.isNotEmpty) {
+      return KnowledgeParseResult(
+        points: const [],
+        errors: errors,
+        idLines: idLines,
+      );
+    }
+    return KnowledgeParseResult(
+      points: points,
+      errors: const [],
+      idLines: idLines,
+    );
+  }
+
+  /// 一次解析多份文件；任一份失败或跨文件重复 ID 时返回空结果。
+  KnowledgeParseResult parseAll(Iterable<KnowledgeSourceFile> files) {
+    final points = <KnowledgePoint>[];
+    final errors = <KnowledgeParseError>[];
+    final seen = <String, (String, int)>{};
+    for (final file in files) {
+      final result = parse(file.text, fileName: file.fileName);
+      errors.addAll(result.errors);
+      if (!result.isValid) continue;
+      for (final point in result.points) {
+        final previous = seen[point.id];
+        if (previous != null) {
+          errors.add(
+            KnowledgeParseError(
+              fileName: file.fileName,
+              line: result.idLines[point.id] ?? 1,
+              message:
+                  '重复知识点 ID：${point.id}（与 ${previous.$1}:${previous.$2} 重复）',
+            ),
+          );
+          continue;
+        }
+        seen[point.id] = (file.fileName, result.idLines[point.id] ?? 1);
+        points.add(point);
+      }
+    }
     if (errors.isNotEmpty) {
       return KnowledgeParseResult(points: const [], errors: errors);
     }
@@ -453,4 +607,20 @@ class _SubBuilder {
   final String id;
   final String title;
   final List<KnowledgeParagraph> body = [];
+}
+
+/// 一个 `# 科目 · 知识点 start–end` 段内的编号范围。
+class _Envelope {
+  _Envelope({
+    required this.subject,
+    required this.start,
+    required this.end,
+    required this.headingLine,
+  });
+
+  final KnowledgeSubject? subject;
+  final int? start;
+  final int? end;
+  final int headingLine;
+  final List<String> ids = [];
 }

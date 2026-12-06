@@ -3,66 +3,126 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/knowledge_point.dart';
 import '../../theme/app_theme.dart';
 
-class KnowledgeDetailPage extends StatelessWidget {
-  const KnowledgeDetailPage({super.key, required this.point});
+class KnowledgeDetailPage extends StatefulWidget {
+  const KnowledgeDetailPage({
+    super.key,
+    required this.point,
+    this.highlightSubPointId,
+  });
 
   final KnowledgePoint point;
+  final String? highlightSubPointId;
+
+  @override
+  State<KnowledgeDetailPage> createState() => _KnowledgeDetailPageState();
+}
+
+class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
+  final Map<String, GlobalKey> _highlightKeys = {};
+
+  @override
+  void initState() {
+    super.initState();
+    final subPointId = widget.highlightSubPointId;
+    if (subPointId == null) return;
+    final key = GlobalKey();
+    _highlightKeys[subPointId] = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = key.currentContext;
+      if (context == null) return;
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.08,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    final point = widget.point;
     final brightness = Theme.of(context).brightness;
     final theme = Theme.of(context);
     final muted = AppColors.muted(brightness);
 
     return Scaffold(
       appBar: AppBar(title: Text('知识点 ${point.id}')),
-      body: ListView(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-        children: [
-          Text(
-            point.displayTitle,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _Tag(text: point.subject.label),
-              _Tag(text: point.pageLabel),
-              if (point.subPoints.isNotEmpty)
-                _Tag(text: '子知识点 ${point.subPoints.length}'),
-            ],
-          ),
-          if (point.titleNote.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            _NoteCard(label: '标题说明', text: point.titleNote),
-          ],
-          if (point.sourceNote.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            _NoteCard(label: '原稿说明', text: point.sourceNote),
-          ],
-          const SizedBox(height: 16),
-          for (final paragraph in point.intro)
-            _paragraph(paragraph, brightness),
-          for (final subPoint in point.subPoints) ...[
-            const SizedBox(height: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Text(
-              subPoint.title.isEmpty
-                  ? subPoint.id
-                  : '${subPoint.id} · ${subPoint.title}',
-              style: theme.textTheme.titleMedium?.copyWith(
+              point.displayTitle,
+              style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 8),
-            for (final paragraph in subPoint.body)
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _Tag(text: point.subject.label),
+                _Tag(text: point.pageLabel),
+                if (point.subPoints.isNotEmpty)
+                  _Tag(text: '子知识点 ${point.subPoints.length}'),
+              ],
+            ),
+            if (point.titleNote.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _NoteCard(label: '标题说明', text: point.titleNote),
+            ],
+            if (point.sourceNote.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _NoteCard(label: '原稿说明', text: point.sourceNote),
+            ],
+            const SizedBox(height: 16),
+            for (final paragraph in point.intro)
               _paragraph(paragraph, brightness),
+            for (final subPoint in point.subPoints) ...[
+              const SizedBox(height: 12),
+              _subPoint(subPoint, brightness, theme),
+            ],
+            if (point.intro.isEmpty && point.subPoints.isEmpty)
+              Text('（原稿此处无正文）', style: TextStyle(color: muted)),
           ],
-          if (point.intro.isEmpty && point.subPoints.isEmpty)
-            Text('（原稿此处无正文）', style: TextStyle(color: muted)),
+        ),
+      ),
+    );
+  }
+
+  Widget _subPoint(
+    KnowledgeSubPoint subPoint,
+    Brightness brightness,
+    ThemeData theme,
+  ) {
+    final highlighted = widget.highlightSubPointId == subPoint.id;
+    return Container(
+      key: ValueKey('knowledgeSubPoint-${subPoint.id}'),
+      padding: highlighted ? const EdgeInsets.all(10) : EdgeInsets.zero,
+      decoration: highlighted
+          ? BoxDecoration(
+              color: AppColors.amber.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+            )
+          : null,
+      child: Column(
+        key: highlighted ? _highlightKeys[subPoint.id] : null,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            subPoint.title.isEmpty
+                ? subPoint.id
+                : '${subPoint.id} · ${subPoint.title}',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final paragraph in subPoint.body)
+            _paragraph(paragraph, brightness),
         ],
       ),
     );

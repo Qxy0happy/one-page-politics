@@ -6,22 +6,16 @@ import 'package:provider/provider.dart';
 
 import '../../models/knowledge_point.dart';
 import '../../providers/knowledge_provider.dart';
+import '../../services/knowledge_point_parser.dart';
 import '../../theme/app_theme.dart';
 import 'knowledge_detail_page.dart';
 
-class KnowledgeImportFile {
-  const KnowledgeImportFile({required this.name, required this.content});
-
-  final String name;
-  final String content;
-}
-
-typedef KnowledgeFilePicker = Future<KnowledgeImportFile?> Function();
+typedef KnowledgeFilesPicker = Future<List<KnowledgeSourceFile>?> Function();
 
 class KnowledgeListPage extends StatelessWidget {
-  const KnowledgeListPage({super.key, this.pickFile});
+  const KnowledgeListPage({super.key, this.pickFiles});
 
-  final KnowledgeFilePicker? pickFile;
+  final KnowledgeFilesPicker? pickFiles;
 
   @override
   Widget build(BuildContext context) {
@@ -53,20 +47,12 @@ class KnowledgeListPage extends StatelessWidget {
           if (provider.points.isEmpty) {
             return _EmptyState(onImport: () => _import(context));
           }
-          final points = provider.filteredPoints;
           return Column(
             children: [
+              _IndexPanel(provider: provider),
+              _SearchPanel(provider: provider),
               _FilterBar(provider: provider),
-              Expanded(
-                child: points.isEmpty
-                    ? const Center(child: Text('没有该科目的知识点'))
-                    : ListView.builder(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        itemCount: points.length,
-                        itemBuilder: (context, index) =>
-                            _PointTile(point: points[index]),
-                      ),
-              ),
+              Expanded(child: _ResultList(provider: provider)),
             ],
           );
         },
@@ -77,12 +63,9 @@ class KnowledgeListPage extends StatelessWidget {
   Future<void> _import(BuildContext context) async {
     final provider = context.read<KnowledgeProvider>();
     try {
-      final picked = await (pickFile ?? _pickMarkdownFile)();
-      if (picked == null || !context.mounted) return;
-      final result = await provider.importMarkdown(
-        fileName: picked.name,
-        text: picked.content,
-      );
+      final picked = await (pickFiles ?? _pickMarkdownFiles)();
+      if (picked == null || picked.isEmpty || !context.mounted) return;
+      final result = await provider.importFiles(picked);
       if (!context.mounted) return;
       if (!result.isValid) {
         await showDialog<void>(
@@ -114,17 +97,254 @@ class KnowledgeListPage extends StatelessWidget {
     }
   }
 
-  static Future<KnowledgeImportFile?> _pickMarkdownFile() async {
-    final file = await FilePicker.pickFile(
+  static Future<List<KnowledgeSourceFile>?> _pickMarkdownFiles() async {
+    // file_picker 13 的 pickFiles 本身就是多选；单选一个文件同样返回单元素列表。
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['md'],
-      dialogTitle: '选择知识点 .md',
+      dialogTitle: '选择知识点 .md（可多选）',
     );
-    if (file == null) return null;
-    final bytes = await file.readAsBytes();
-    return KnowledgeImportFile(
-      name: file.name,
-      content: utf8.decode(bytes, allowMalformed: true),
+    if (files.isEmpty) return null;
+    final sources = <KnowledgeSourceFile>[];
+    for (final file in files) {
+      try {
+        final bytes = await file.readAsBytes();
+        sources.add(
+          KnowledgeSourceFile(
+            fileName: file.name,
+            text: utf8.decode(bytes, allowMalformed: true),
+          ),
+        );
+      } catch (error) {
+        throw StateError('无法读取 ${file.name}：$error');
+      }
+    }
+    return sources;
+  }
+}
+
+class _IndexPanel extends StatelessWidget {
+  const _IndexPanel({required this.provider});
+
+  final KnowledgeProvider provider;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = provider.subjectCounts;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Card(
+        key: const Key('knowledgeIndex'),
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: _IndexStat(
+                      label: '知识点',
+                      value: provider.totalCount,
+                      valueKey: const Key('knowledgeIndexPointsValue'),
+                    ),
+                  ),
+                  Expanded(
+                    child: _IndexStat(
+                      label: '子知识点',
+                      value: provider.totalSubPointCount,
+                      valueKey: const Key('knowledgeIndexSubPointsValue'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  for (final subject in KnowledgeSubject.values)
+                    Expanded(
+                      child: _IndexStat(
+                        label: subject.label,
+                        value: counts[subject] ?? 0,
+                        valueKey: Key('knowledgeSubjectCount-${subject.name}'),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _IndexStat extends StatelessWidget {
+  const _IndexStat({
+    required this.label,
+    required this.value,
+    required this.valueKey,
+  });
+
+  final String label;
+  final int value;
+  final Key valueKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = AppColors.muted(Theme.of(context).brightness);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$value',
+          key: valueKey,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        Text(label, style: TextStyle(fontSize: 12, color: muted)),
+      ],
+    );
+  }
+}
+
+class _SearchPanel extends StatefulWidget {
+  const _SearchPanel({required this.provider});
+
+  final KnowledgeProvider provider;
+
+  @override
+  State<_SearchPanel> createState() => _SearchPanelState();
+}
+
+class _SearchPanelState extends State<_SearchPanel> {
+  final _jump = TextEditingController();
+
+  @override
+  void dispose() {
+    _jump.dispose();
+    super.dispose();
+  }
+
+  void _jumpTo(BuildContext context) {
+    final raw = _jump.text.trim();
+    if (!RegExp(r'^\d{3}$').hasMatch(raw)) {
+      _feedback(context, '请输入 3 位知识点编号，如 001');
+      return;
+    }
+    final point = widget.provider.pointById(raw);
+    if (point == null) {
+      _feedback(context, '没有编号为 $raw 的知识点');
+      return;
+    }
+    _jump.clear();
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => KnowledgeDetailPage(point: point),
+      ),
+    );
+  }
+
+  void _feedback(BuildContext context, String message) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Column(
+        children: [
+          TextField(
+            key: const Key('knowledgeSearchField'),
+            decoration: InputDecoration(
+              isDense: true,
+              prefixIcon: const Icon(Icons.search),
+              hintText: '搜索标题、正文或子知识点',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onChanged: widget.provider.setQuery,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('knowledgeJumpField'),
+                  controller: _jump,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: '输入编号跳转，如 001',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onSubmitted: (_) => _jumpTo(context),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                key: const Key('knowledgeJumpButton'),
+                tooltip: '跳转到知识点',
+                onPressed: () => _jumpTo(context),
+                icon: const Icon(Icons.arrow_forward),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResultList extends StatelessWidget {
+  const _ResultList({required this.provider});
+
+  final KnowledgeProvider provider;
+
+  @override
+  Widget build(BuildContext context) {
+    if (provider.query.trim().isNotEmpty) {
+      final hits = provider.searchHits;
+      if (hits.isEmpty) {
+        return const Center(child: Text('没有匹配的知识点'));
+      }
+      return ListView.builder(
+        padding: const EdgeInsets.only(bottom: 16),
+        itemCount: hits.length,
+        itemBuilder: (context, index) {
+          final hit = hits[index];
+          return _SearchHitTile(
+            hit: hit,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (context) => KnowledgeDetailPage(
+                  point: hit.point,
+                  highlightSubPointId: hit.subPointId,
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    final points = provider.filteredPoints;
+    if (points.isEmpty) {
+      return const Center(child: Text('没有该科目的知识点'));
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 16),
+      itemCount: points.length,
+      itemBuilder: (context, index) => _PointTile(point: points[index]),
     );
   }
 }
@@ -138,7 +358,7 @@ class _FilterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       child: Row(
         children: [
           ChoiceChip(
@@ -194,6 +414,37 @@ class _PointTile extends StatelessWidget {
   }
 }
 
+class _SearchHitTile extends StatelessWidget {
+  const _SearchHitTile({required this.hit, required this.onTap});
+
+  final KnowledgeSearchHit hit;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final muted = AppColors.muted(brightness);
+    final subPointId = hit.subPointId;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: ListTile(
+        key: Key('knowledgeHit-${hit.point.id}'),
+        title: Text(hit.point.displayTitle),
+        subtitle: Text(
+          subPointId == null ? hit.snippet : '$subPointId · ${hit.snippet}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: muted),
+        ),
+        trailing: subPointId == null
+            ? const Icon(Icons.chevron_right)
+            : const Icon(Icons.subdirectory_arrow_right),
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
 class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.onImport});
 
@@ -218,7 +469,7 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '从本机导入知识点审阅稿 .md，颜色按原稿显示。',
+              '从本机导入知识点审阅稿 .md，可一次选择多份，颜色按原稿显示。',
               textAlign: TextAlign.center,
               style: TextStyle(color: muted),
             ),

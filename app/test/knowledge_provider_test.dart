@@ -104,6 +104,152 @@ void main() {
     expect(provider.filteredPoints, hasLength(2));
   });
 
+  test('一次导入多份文件按科目合并，计数由数据计算', () async {
+    await provider.load();
+
+    final result = await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+
+    expect(result.isValid, isTrue);
+    expect(result.added, 4);
+    expect(result.updated, 0);
+    expect(provider.points.map((point) => point.id), [
+      '001',
+      '002',
+      '037',
+      '095',
+    ]);
+    expect(provider.totalCount, 4);
+    expect(provider.totalSubPointCount, 3);
+    expect(provider.subjectCounts, {
+      KnowledgeSubject.mayuan: 2,
+      KnowledgeSubject.shigang: 1,
+      KnowledgeSubject.qita: 1,
+    });
+  });
+
+  test('多文件库重启后恢复，同 ID 再导入更新而不重复', () async {
+    await provider.load();
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+
+    final reloaded = KnowledgeProvider(
+      storage: storage,
+      parser: KnowledgePointParser(),
+    );
+    await reloaded.load();
+    expect(reloaded.points.map((point) => point.id), [
+      '001',
+      '002',
+      '037',
+      '095',
+    ]);
+    expect(reloaded.totalSubPointCount, 3);
+
+    final again = await reloaded.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+    ]);
+    expect(again.added, 0);
+    expect(again.updated, 2);
+    expect(reloaded.points, hasLength(4));
+    expect((await storage.load())!, hasLength(4));
+  });
+
+  test('多文件整批校验：任一坏文件都不写入', () async {
+    await provider.load();
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+    final before = provider.points.map((point) => point.id).toList();
+
+    final result = await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+      KnowledgeSourceFile(fileName: 'bad.md', text: brokenReviewMarkdown),
+    ]);
+
+    expect(result.isValid, isFalse);
+    expect(result.errors.single.fileName, 'bad.md');
+    expect(result.errors.single.line, 8);
+    expect(result.errors.single.message, contains('颜色标签未闭合'));
+    expect(provider.points.map((point) => point.id), before);
+    expect((await storage.load())!.map((point) => point.id), before);
+  });
+
+  test('跨文件重复 ID 明确失败且不写入半套数据', () async {
+    await provider.load();
+    const duplicate = '''# 史纲 · 知识点 001–001
+---
+<a id="kp-001"></a>
+## 001 · 重复条目
+`史纲` · 原稿 p.1 · 子知识点 0
+重复正文
+---
+''';
+
+    final result = await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: duplicate),
+    ]);
+
+    expect(result.isValid, isFalse);
+    final error = result.errors.single;
+    expect(error.fileName, '史纲.md');
+    expect(error.line, 4);
+    expect(error.message, contains('重复知识点 ID'));
+    expect(error.message, contains('马原.md:4'));
+    expect(provider.points, isEmpty);
+    expect(await storage.load(), isNull);
+  });
+
+  test('全文搜索覆盖标题、正文与子知识点，且忽略颜色标签', () async {
+    await provider.load();
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+
+    provider.setQuery('高质量发展');
+    final bodyHit = provider.searchHits.single;
+    expect(bodyHit.point.id, '001');
+    expect(bodyHit.subPointId, '001.1');
+    expect(bodyHit.snippet, contains('高质量发展'));
+
+    provider.setQuery('本质');
+    final introHit = provider.searchHits.single;
+    expect(introHit.point.id, '002');
+    expect(introHit.subPointId, isNull);
+
+    provider.setQuery('史纲整体脉络');
+    expect(provider.searchHits.single.point.id, '037');
+
+    provider.setQuery('<blue>');
+    expect(provider.searchHits, isEmpty);
+
+    provider.setQuery('');
+    expect(provider.searchHits, isEmpty);
+  });
+
+  test('编号查找命中完整 ID，筛选不影响查找', () async {
+    await provider.load();
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+    ]);
+
+    provider.setSubjectFilter(KnowledgeSubject.shigang);
+    expect(provider.pointById('001')?.title, '马恩第一个无产阶级政党');
+    expect(provider.pointById('999'), isNull);
+  });
+
   test('加载版本不兼容的文件时暴露错误而不崩溃', () async {
     File('${directory.path}/knowledge_points.json')
         .writeAsStringSync(jsonEncode({'schemaVersion': 99, 'points': []}));

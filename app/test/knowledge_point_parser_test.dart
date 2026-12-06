@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:one_page_politics/models/knowledge_point.dart';
 import 'package:one_page_politics/services/knowledge_point_parser.dart';
 
+import 'support/knowledge_fixtures.dart';
+
 const _review = '''# 马原 · 知识点 001–002
 
 > 来源：合成测试
@@ -241,6 +243,115 @@ void main() {
     ]);
     expect(result.points.last.pageStart, isNull);
     expect(result.points.last.pageLabel, '页码未知');
+  });
+
+  test('parseAll 按文件顺序合并多份知识点稿', () {
+    final result = parser.parseAll(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+
+    expect(result.errors, isEmpty);
+    expect(result.points.map((point) => point.id), [
+      '001',
+      '002',
+      '037',
+      '095',
+    ]);
+    expect(result.points.map((point) => point.subject), [
+      KnowledgeSubject.mayuan,
+      KnowledgeSubject.mayuan,
+      KnowledgeSubject.shigang,
+      KnowledgeSubject.qita,
+    ]);
+    expect(result.points.last.pageStart, isNull);
+  });
+
+  test('parseAll 拒绝跨文件重复 ID 并指出第二个文件与行号', () {
+    const duplicate = '''# 史纲 · 知识点 001–001
+---
+<a id="kp-001"></a>
+## 001 · 重复条目
+`史纲` · 原稿 p.1 · 子知识点 0
+重复正文
+---
+''';
+    final result = parser.parseAll(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: duplicate),
+    ]);
+
+    expect(result.points, isEmpty);
+    final error = result.errors.single;
+    expect(error.fileName, '史纲.md');
+    expect(error.line, 4);
+    expect(error.message, contains('重复知识点 ID：001'));
+    expect(error.message, contains('马原.md:4'));
+  });
+
+  test('一级标题科目与元数据不一致被拒绝', () {
+    final result = parser.parse('''# 马原 · 知识点 001–001
+---
+<a id="kp-001"></a>
+## 001 · 标题
+`史纲` · 原稿 p.1 · 子知识点 0
+正文
+---
+''', fileName: 'mismatch.md');
+
+    expect(result.points, isEmpty);
+    final error = result.errors.single;
+    expect(error.line, 5);
+    expect(error.message, contains('元数据科目与一级标题不一致'));
+    expect(error.message, contains('史纲'));
+  });
+
+  test('知识点编号跳号或超出本段范围被拒绝', () {
+    final gap = parser.parse('''# 马原 · 知识点 001–003
+---
+<a id="kp-001"></a>
+## 001 · 一
+`马原` · 原稿 p.1 · 子知识点 0
+正文
+---
+<a id="kp-003"></a>
+## 003 · 三
+`马原` · 原稿 p.3 · 子知识点 0
+正文
+---
+''', fileName: 'gap.md');
+    expect(gap.points, isEmpty);
+    expect(gap.errors.single.line, 9);
+    expect(gap.errors.single.message, contains('知识点编号不连续'));
+
+    final outside = parser.parse('''# 马原 · 知识点 001–001
+---
+<a id="kp-002"></a>
+## 002 · 二
+`马原` · 原稿 p.2 · 子知识点 0
+正文
+---
+''', fileName: 'outside.md');
+    expect(outside.points, isEmpty);
+    expect(outside.errors.single.line, 4);
+    expect(outside.errors.single.message, contains('超出本段范围'));
+  });
+
+  test('一级标题范围缺少尾部编号时被拒绝', () {
+    final result = parser.parse('''# 马原 · 知识点 001–002
+---
+<a id="kp-001"></a>
+## 001 · 一
+`马原` · 原稿 p.1 · 子知识点 0
+正文
+---
+''', fileName: 'short.md');
+
+    expect(result.points, isEmpty);
+    expect(result.errors.single.line, 1);
+    expect(result.errors.single.message, contains('知识点编号不连续'));
+    expect(result.errors.single.message, contains('缺失'));
   });
 
   test('元数据行缺失时拒绝该条目', () {
