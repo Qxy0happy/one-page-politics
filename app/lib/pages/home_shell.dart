@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/update_provider.dart';
+import 'knowledge/knowledge_list_page.dart';
 import 'tab1_sheet_page.dart';
 import 'tab2_reflex_page.dart';
 import 'tab3_toolbox_page.dart';
@@ -17,6 +18,7 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
+  static const _warRoomIndex = 3;
   var _index = 0;
 
   static const _pages = [
@@ -24,6 +26,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     Tab2ReflexPage(),
     Tab3ToolboxPage(),
     Tab4WarRoomPage(),
+    KnowledgeListPage(),
   ];
 
   @override
@@ -59,7 +62,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         duration: const Duration(seconds: 6),
         action: SnackBarAction(
           label: '查看',
-          onPressed: () => setState(() => _index = 3),
+          onPressed: () => setState(() => _index = _warRoomIndex),
         ),
       ),
     );
@@ -92,6 +95,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             icon: Icon(Icons.timer_outlined),
             selectedIcon: Icon(Icons.timer),
             label: '作战室',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.library_books_outlined),
+            selectedIcon: Icon(Icons.library_books),
+            label: '知识点',
           ),
         ],
       ),

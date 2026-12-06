@@ -1,0 +1,192 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../models/knowledge_point.dart';
+import '../../theme/app_theme.dart';
+
+class KnowledgeDetailPage extends StatelessWidget {
+  const KnowledgeDetailPage({super.key, required this.point});
+
+  final KnowledgePoint point;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final theme = Theme.of(context);
+    final muted = AppColors.muted(brightness);
+
+    return Scaffold(
+      appBar: AppBar(title: Text('知识点 ${point.id}')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+        children: [
+          Text(
+            point.displayTitle,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _Tag(text: point.subject.label),
+              _Tag(text: point.pageLabel),
+              if (point.subPoints.isNotEmpty)
+                _Tag(text: '子知识点 ${point.subPoints.length}'),
+            ],
+          ),
+          if (point.titleNote.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _NoteCard(label: '标题说明', text: point.titleNote),
+          ],
+          if (point.sourceNote.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _NoteCard(label: '原稿说明', text: point.sourceNote),
+          ],
+          const SizedBox(height: 16),
+          for (final paragraph in point.intro)
+            _paragraph(paragraph, brightness),
+          for (final subPoint in point.subPoints) ...[
+            const SizedBox(height: 12),
+            Text(
+              subPoint.title.isEmpty
+                  ? subPoint.id
+                  : '${subPoint.id} · ${subPoint.title}',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final paragraph in subPoint.body)
+              _paragraph(paragraph, brightness),
+          ],
+          if (point.intro.isEmpty && point.subPoints.isEmpty)
+            Text('（原稿此处无正文）', style: TextStyle(color: muted)),
+        ],
+      ),
+    );
+  }
+
+  Widget _paragraph(KnowledgeParagraph paragraph, Brightness brightness) {
+    if (paragraph.isImage) {
+      final muted = AppColors.muted(brightness);
+      return Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.card(brightness),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: muted.withValues(alpha: 0.3)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.image_outlined, size: 18, color: muted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(paragraph.plainText, style: TextStyle(color: muted)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text.rich(
+        TextSpan(
+          style: TextStyle(
+            fontSize: 16,
+            height: 1.6,
+            color: AppColors.text(brightness),
+          ),
+          children: [
+            for (final span in paragraph.spans)
+              TextSpan(
+                text: span.text,
+                style: span.color == null
+                    ? null
+                    : TextStyle(color: _spanColor(span.color!, brightness)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.card(brightness),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          color: AppColors.muted(brightness),
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _NoteCard extends StatelessWidget {
+  const _NoteCard({required this.label, required this.text});
+
+  final String label;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.card(brightness),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.muted(brightness),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            text,
+            style: TextStyle(color: AppColors.text(brightness), height: 1.5),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Color _spanColor(KnowledgeColor color, Brightness brightness) {
+  final dark = brightness == Brightness.dark;
+  return switch (color) {
+    KnowledgeColor.red => dark ? const Color(0xFFF87171) : AppColors.red,
+    KnowledgeColor.blue => dark ? const Color(0xFF60A5FA) : AppColors.blue,
+    KnowledgeColor.amber => dark ? const Color(0xFFFBBF24) : AppColors.amber,
+    KnowledgeColor.purple => dark ? const Color(0xFFC084FC) : AppColors.purple,
+    KnowledgeColor.green => dark ? const Color(0xFF4ADE80) : AppColors.green,
+    KnowledgeColor.teal => dark ? const Color(0xFF2DD4BF) : AppColors.teal,
+  };
+}

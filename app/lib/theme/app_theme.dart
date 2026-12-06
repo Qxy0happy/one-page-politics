@@ -21,6 +21,8 @@ class AppColors {
   static const greenSoft = Color(0xFFDCFCE7);
   static const blue = Color(0xFF2563EB);
   static const blueSoft = Color(0xFFDBEAFE);
+  static const purple = Color(0xFF9333EA);
+  static const teal = Color(0xFF0D9488);
 
   static Color card(Brightness brightness) =>
       brightness == Brightness.dark ? darkCard : lightCard;
