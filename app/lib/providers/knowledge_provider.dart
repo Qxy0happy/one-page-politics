@@ -21,14 +21,41 @@ class KnowledgeImportResult {
   const KnowledgeImportResult({
     required this.added,
     required this.updated,
+    this.missing = 0,
     required this.errors,
   });
 
   final int added;
   final int updated;
+  final int missing;
   final List<KnowledgeParseError> errors;
 
   bool get isValid => errors.isEmpty;
+}
+
+/// 一次导入的预览结果；应用前不写库。
+class KnowledgeImportPlan {
+  const KnowledgeImportPlan({
+    required this.points,
+    required this.envelopes,
+    required this.addedIds,
+    required this.updatedIds,
+    required this.missingIds,
+    required this.errors,
+  });
+
+  final List<KnowledgePoint> points;
+  final List<KnowledgeEnvelope> envelopes;
+  final List<String> addedIds;
+  final List<String> updatedIds;
+  final List<String> missingIds;
+  final List<KnowledgeParseError> errors;
+
+  bool get isValid => errors.isEmpty;
+  int get added => addedIds.length;
+  int get updated => updatedIds.length;
+  int get missing => missingIds.length;
+  bool get isEmpty => points.isEmpty && missingIds.isEmpty;
 }
 
 class KnowledgeSearchHit {
@@ -241,6 +268,146 @@ class KnowledgeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 解析并计算差异，不写库；缺失只统计导入文件声明范围内的编号。
+  KnowledgeImportPlan previewImport(List<KnowledgeSourceFile> files) {
+    if (files.isEmpty) {
+      return const KnowledgeImportPlan(
+        points: [],
+        envelopes: [],
+        addedIds: [],
+        updatedIds: [],
+        missingIds: [],
+        errors: [],
+      );
+    }
+    final parsed = parser.parseAll(files);
+    if (!parsed.isValid) {
+      return KnowledgeImportPlan(
+        points: const [],
+        envelopes: const [],
+        addedIds: const [],
+        updatedIds: const [],
+        missingIds: const [],
+        errors: parsed.errors,
+      );
+    }
+
+    final existingById = {for (final point in _points) point.id: point};
+    final errors = <KnowledgeParseError>[];
+    for (final point in parsed.points) {
+      final existing = existingById[point.id];
+      if (existing != null && existing.subject != point.subject) {
+        final origin = parsed.pointOrigins[point.id];
+        errors.add(
+          KnowledgeParseError(
+            fileName: origin?.fileName ?? '导入',
+            line: origin?.line ?? 1,
+            message:
+                '知识点编号冲突：${point.id} 已属于 ${existing.subject.label}，'
+                '不能导入为 ${point.subject.label}',
+          ),
+        );
+      }
+    }
+    if (errors.isNotEmpty) {
+      return KnowledgeImportPlan(
+        points: const [],
+        envelopes: parsed.envelopes,
+        addedIds: const [],
+        updatedIds: const [],
+        missingIds: const [],
+        errors: errors,
+      );
+    }
+
+    final parsedIds = {for (final point in parsed.points) point.id};
+    final numbersBySubject = <KnowledgeSubject, List<int>>{};
+    for (final existing in _points) {
+      final number = int.tryParse(existing.id);
+      if (number == null) continue;
+      numbersBySubject.putIfAbsent(existing.subject, () => []).add(number);
+    }
+    final minNumberBySubject = <KnowledgeSubject, int>{
+      for (final entry in numbersBySubject.entries)
+        entry.key: entry.value.reduce((a, b) => a < b ? a : b),
+    };
+    final addedIds = <String>[];
+    final updatedIds = <String>[];
+    for (final point in parsed.points) {
+      if (existingById.containsKey(point.id)) {
+        updatedIds.add(point.id);
+      } else {
+        addedIds.add(point.id);
+      }
+    }
+    final missingIds = <String>[];
+    for (final existing in _points) {
+      if (parsedIds.contains(existing.id)) continue;
+      final number = int.tryParse(existing.id);
+      if (number == null) continue;
+      final envelopes = parsed.envelopes.where(
+        (envelope) => envelope.subject == existing.subject,
+      );
+      if (envelopes.isEmpty) continue;
+      final numbers = numbersBySubject[existing.subject] ?? const [];
+      final minNumber = minNumberBySubject[existing.subject] ?? number;
+      final inDeclaredRange = envelopes.any(
+        (envelope) => number >= envelope.start && number <= envelope.end,
+      );
+      // 重导入同一科目的首段时，声明范围收缩会留下范围外的尾部条目；
+      // 仅当导入范围与现有条目重叠且从该科目最小号开始，才把这些尾部算作缺失。
+      final tailOfLeadingBlock = envelopes.any(
+        (envelope) =>
+            number >= envelope.start &&
+            envelope.start <= minNumber &&
+            numbers.any(
+              (value) => value >= envelope.start && value <= envelope.end,
+            ),
+      );
+      if (inDeclaredRange || tailOfLeadingBlock) missingIds.add(existing.id);
+    }
+    missingIds.sort();
+
+    return KnowledgeImportPlan(
+      points: parsed.points,
+      envelopes: parsed.envelopes,
+      addedIds: addedIds,
+      updatedIds: updatedIds,
+      missingIds: missingIds,
+      errors: const [],
+    );
+  }
+
+  /// 应用预览：先算好完整快照再一次性写入；失败时库保持原样。
+  Future<KnowledgeImportResult> applyImport(KnowledgeImportPlan plan) async {
+    if (!plan.isValid) {
+      return KnowledgeImportResult(added: 0, updated: 0, errors: plan.errors);
+    }
+    if (plan.isEmpty) {
+      return const KnowledgeImportResult(added: 0, updated: 0, errors: []);
+    }
+
+    final byId = {for (final point in _points) point.id: point};
+    for (final point in plan.points) {
+      byId[point.id] = point;
+    }
+    for (final id in plan.missingIds) {
+      byId.remove(id);
+    }
+
+    final next = _sorted(byId.values.toList());
+    await storage.save(next);
+    _points = next;
+    _error = null;
+    notifyListeners();
+    return KnowledgeImportResult(
+      added: plan.added,
+      updated: plan.updated,
+      missing: plan.missing,
+      errors: const [],
+    );
+  }
+
   Future<KnowledgeImportResult> importMarkdown({
     required String fileName,
     required String text,
@@ -252,36 +419,11 @@ class KnowledgeProvider extends ChangeNotifier {
   Future<KnowledgeImportResult> importFiles(
     List<KnowledgeSourceFile> files,
   ) async {
-    if (files.isEmpty) {
-      return const KnowledgeImportResult(added: 0, updated: 0, errors: []);
+    final plan = previewImport(files);
+    if (!plan.isValid) {
+      return KnowledgeImportResult(added: 0, updated: 0, errors: plan.errors);
     }
-    final parsed = parser.parseAll(files);
-    if (!parsed.isValid) {
-      return KnowledgeImportResult(added: 0, updated: 0, errors: parsed.errors);
-    }
-
-    final byId = {for (final point in _points) point.id: point};
-    var added = 0;
-    var updated = 0;
-    for (final point in parsed.points) {
-      if (byId.containsKey(point.id)) {
-        updated++;
-      } else {
-        added++;
-      }
-      byId[point.id] = point;
-    }
-
-    final next = _sorted(byId.values.toList());
-    await storage.save(next);
-    _points = next;
-    _error = null;
-    notifyListeners();
-    return KnowledgeImportResult(
-      added: added,
-      updated: updated,
-      errors: const [],
-    );
+    return applyImport(plan);
   }
 
   static String _snippet(String text) {

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,16 +8,22 @@ import 'package:provider/provider.dart';
 
 import '../../models/knowledge_point.dart';
 import '../../providers/knowledge_provider.dart';
+import '../../services/knowledge_point_exporter.dart';
 import '../../services/knowledge_point_parser.dart';
 import '../../theme/app_theme.dart';
 import 'knowledge_detail_page.dart';
 
 typedef KnowledgeFilesPicker = Future<List<KnowledgeSourceFile>?> Function();
+typedef KnowledgeExportSaver = Future<String?> Function(
+  String fileName,
+  String text,
+);
 
 class KnowledgeListPage extends StatelessWidget {
-  const KnowledgeListPage({super.key, this.pickFiles});
+  const KnowledgeListPage({super.key, this.pickFiles, this.saveExport});
 
   final KnowledgeFilesPicker? pickFiles;
+  final KnowledgeExportSaver? saveExport;
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +36,12 @@ class KnowledgeListPage extends StatelessWidget {
             tooltip: '导入知识点',
             onPressed: () => _import(context),
             icon: const Icon(Icons.file_upload_outlined),
+          ),
+          IconButton(
+            key: const Key('knowledgeExportButton'),
+            tooltip: '导出知识点',
+            onPressed: () => _export(context),
+            icon: const Icon(Icons.file_download_outlined),
           ),
         ],
       ),
@@ -67,36 +80,115 @@ class KnowledgeListPage extends StatelessWidget {
     try {
       final picked = await (pickFiles ?? _pickMarkdownFiles)();
       if (picked == null || picked.isEmpty || !context.mounted) return;
-      final result = await provider.importFiles(picked);
-      if (!context.mounted) return;
-      if (!result.isValid) {
-        await showDialog<void>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('导入失败'),
-            content: SingleChildScrollView(
-              child: Text(
-                result.errors.map((error) => error.toString()).join('\n'),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('知道了'),
-              ),
-            ],
-          ),
-        );
+
+      final plan = provider.previewImport(picked);
+      if (!plan.isValid) {
+        await _showImportErrors(context, plan);
         return;
       }
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('导入预览'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('新增 ${plan.added} 条'),
+              Text('更新 ${plan.updated} 条'),
+              Text('缺失 ${plan.missing} 条'),
+              if (plan.missing > 0) ...[
+                const SizedBox(height: 8),
+                const Text('缺失条目不再显示，已读、标星与复习次数保留。'),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('开始导入'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !context.mounted) return;
+
+      final result = await provider.applyImport(plan);
+      if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('导入完成：新增 ${result.added}，更新 ${result.updated}')),
+        SnackBar(
+          content: Text(
+            '导入完成：新增 ${result.added}，更新 ${result.updated}，'
+            '缺失 ${result.missing}',
+          ),
+        ),
       );
     } catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('导入失败：$error')));
     }
+  }
+
+  Future<void> _showImportErrors(
+    BuildContext context,
+    KnowledgeImportPlan plan,
+  ) {
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('导入失败'),
+        content: SingleChildScrollView(
+          child: Text(plan.errors.map((error) => error.toString()).join('\n')),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _export(BuildContext context) async {
+    final provider = context.read<KnowledgeProvider>();
+    if (provider.points.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('没有可导出的知识点')));
+      return;
+    }
+    try {
+      final markdown = KnowledgePointExporter().export(provider.points);
+      final date = DateTime.now().toIso8601String().substring(0, 10);
+      final uri = await (saveExport ?? _saveMarkdown)(
+        'knowledge_points_$date.md',
+        markdown,
+      );
+      if (uri != null && context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('已导出：$uri')));
+      }
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('导出失败：$error')));
+    }
+  }
+
+  static Future<String?> _saveMarkdown(String fileName, String text) async {
+    final uri = await FilePicker.saveFile(
+      dialogTitle: '导出知识点库',
+      fileName: fileName,
+      mimeType: 'text/markdown',
+      bytes: Uint8List.fromList(utf8.encode(text)),
+    );
+    return uri?.toString();
   }
 
   static Future<List<KnowledgeSourceFile>?> _pickMarkdownFiles() async {

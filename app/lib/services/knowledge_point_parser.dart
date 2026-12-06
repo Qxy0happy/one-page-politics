@@ -22,16 +22,33 @@ class KnowledgeSourceFile {
   final String text;
 }
 
+/// 一个 `# 科目 · 知识点 start–end` 段声明的编号范围。
+class KnowledgeEnvelope {
+  const KnowledgeEnvelope({
+    required this.subject,
+    required this.start,
+    required this.end,
+  });
+
+  final KnowledgeSubject subject;
+  final int start;
+  final int end;
+}
+
 class KnowledgeParseResult {
   const KnowledgeParseResult({
     required this.points,
     required this.errors,
     this.idLines = const {},
+    this.envelopes = const [],
+    this.pointOrigins = const {},
   });
 
   final List<KnowledgePoint> points;
   final List<KnowledgeParseError> errors;
   final Map<String, int> idLines;
+  final List<KnowledgeEnvelope> envelopes;
+  final Map<String, ({String fileName, int line})> pointOrigins;
 
   bool get isValid => errors.isEmpty;
 }
@@ -55,6 +72,8 @@ class KnowledgePointParser {
     final points = <KnowledgePoint>[];
     final seenIds = <String>{};
     final idLines = <String, int>{};
+    final envelopes = <KnowledgeEnvelope>[];
+    final pointOrigins = <String, ({String fileName, int line})>{};
     _Envelope? envelope;
     final lines = text.split('\n');
 
@@ -215,6 +234,12 @@ class KnowledgePointParser {
           return;
         }
       }
+      final subject = currentEnvelope.subject;
+      if (subject != null) {
+        envelopes.add(
+          KnowledgeEnvelope(subject: subject, start: start, end: end),
+        );
+      }
     }
 
     void beginEntry(String id, String title, int lineNumber) {
@@ -230,6 +255,7 @@ class KnowledgePointParser {
         fail(lineNumber, '重复知识点 ID：$id');
       }
       idLines[id] = lineNumber;
+      pointOrigins[id] = (fileName: fileName, line: lineNumber);
       final currentEnvelope = envelope;
       if (currentEnvelope == null) {
         fail(lineNumber, '缺少一级标题：## $id · $title');
@@ -500,12 +526,16 @@ class KnowledgePointParser {
         points: const [],
         errors: errors,
         idLines: idLines,
+        envelopes: envelopes,
+        pointOrigins: pointOrigins,
       );
     }
     return KnowledgeParseResult(
       points: points,
       errors: const [],
       idLines: idLines,
+      envelopes: envelopes,
+      pointOrigins: pointOrigins,
     );
   }
 
@@ -513,11 +543,15 @@ class KnowledgePointParser {
   KnowledgeParseResult parseAll(Iterable<KnowledgeSourceFile> files) {
     final points = <KnowledgePoint>[];
     final errors = <KnowledgeParseError>[];
+    final envelopes = <KnowledgeEnvelope>[];
+    final pointOrigins = <String, ({String fileName, int line})>{};
     final seen = <String, (String, int)>{};
     for (final file in files) {
       final result = parse(file.text, fileName: file.fileName);
       errors.addAll(result.errors);
       if (!result.isValid) continue;
+      envelopes.addAll(result.envelopes);
+      pointOrigins.addAll(result.pointOrigins);
       for (final point in result.points) {
         final previous = seen[point.id];
         if (previous != null) {
@@ -536,9 +570,19 @@ class KnowledgePointParser {
       }
     }
     if (errors.isNotEmpty) {
-      return KnowledgeParseResult(points: const [], errors: errors);
+      return KnowledgeParseResult(
+        points: const [],
+        errors: errors,
+        envelopes: envelopes,
+        pointOrigins: pointOrigins,
+      );
     }
-    return KnowledgeParseResult(points: points, errors: const []);
+    return KnowledgeParseResult(
+      points: points,
+      errors: const [],
+      envelopes: envelopes,
+      pointOrigins: pointOrigins,
+    );
   }
 
   static String _appendNote(String existing, String value) =>

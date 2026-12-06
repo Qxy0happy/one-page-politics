@@ -8,6 +8,23 @@ import 'package:provider/provider.dart';
 
 import 'support/knowledge_fixtures.dart';
 
+/// 001 内容更新但范围缩为 001–001，002 因此缺失。
+const updatedPageMayuanOneMarkdown = '''# 马原 · 知识点 001–001
+---
+<a id="kp-001"></a>
+## 001 · 马恩第一个无产阶级政党（修订）
+
+`马原` · 原稿 p.11 · 子知识点 1
+
+<blue>马克思和恩格斯建立的</blue><red>第一个无产阶级政党</red>
+
+### 001.1 · 共产主义者同盟（修订）
+
+修订后的子知识点正文
+
+---
+''';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -150,7 +167,7 @@ void main() {
     expect(value('knowledgeSubjectCount-qita'), '1');
   });
 
-  testWidgets('一次导入多份文件并提示新增数量', (tester) async {
+  testWidgets('一次导入多份文件先预览后确认并提示计数', (tester) async {
     await tester.pumpWidget(
       app(
         KnowledgeListPage(
@@ -167,9 +184,128 @@ void main() {
     await tester.tap(find.byKey(const Key('knowledgeImportButton')));
     await tester.pumpAndSettle();
 
-    expect(find.text('导入完成：新增 4，更新 0'), findsOneWidget);
+    expect(find.text('导入预览'), findsOneWidget);
+    expect(find.text('新增 4 条'), findsOneWidget);
+    expect(find.text('更新 0 条'), findsOneWidget);
+    expect(find.text('缺失 0 条'), findsOneWidget);
+    expect(storage.saved, isNull);
+
+    await tester.tap(find.text('开始导入'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('导入完成：新增 4，更新 0，缺失 0'), findsOneWidget);
     expect(provider.points, hasLength(4));
     expect(storage.saved, hasLength(4));
+  });
+
+  testWidgets('预览取消时不写入任何知识点', (tester) async {
+    await tester.pumpWidget(
+      app(
+        KnowledgeListPage(
+          pickFiles: () async => const [
+            KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('knowledgeImportButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('新增 2 条'), findsOneWidget);
+
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('导入预览'), findsNothing);
+    expect(storage.saved, isNull);
+    expect(provider.points, isEmpty);
+  });
+
+  testWidgets('重新导入预览更新与缺失数量，确认后隐藏缺失条目', (tester) async {
+    await provider.importMarkdown(fileName: '马原.md', text: multiMayuanMarkdown);
+    await provider.markRead('002');
+    await tester.pumpWidget(
+      app(
+        KnowledgeListPage(
+          pickFiles: () async => const [
+            KnowledgeSourceFile(
+              fileName: '马原.md',
+              text: updatedPageMayuanOneMarkdown,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('knowledgeImportButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('新增 0 条'), findsOneWidget);
+    expect(find.text('更新 1 条'), findsOneWidget);
+    expect(find.text('缺失 1 条'), findsOneWidget);
+
+    await tester.tap(find.text('开始导入'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('导入完成：新增 0，更新 1，缺失 1'), findsOneWidget);
+    expect(find.byKey(const Key('knowledgePoint-002')), findsNothing);
+    expect(provider.isRead('002'), isTrue);
+  });
+
+  testWidgets('导出整库为 Markdown 并反馈保存路径', (tester) async {
+    await provider.importMarkdown(
+      fileName: 'review.md',
+      text: sampleReviewMarkdown,
+    );
+    String? savedName;
+    String? savedText;
+    await tester.pumpWidget(
+      app(
+        KnowledgeListPage(
+          saveExport: (fileName, text) async {
+            savedName = fileName;
+            savedText = text;
+            return '/tmp/knowledge.md';
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('knowledgeExportButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('已导出：/tmp/knowledge.md'), findsOneWidget);
+    expect(
+      savedName,
+      matches(RegExp(r'^knowledge_points_\d{4}-\d{2}-\d{2}\.md$')),
+    );
+    expect(savedText, contains('## 001 · 马恩第一个无产阶级政党'));
+    expect(savedText, contains('<a id="kp-037"></a>'));
+    expect(savedText, isNot(contains('isRead')));
+  });
+
+  testWidgets('空库导出给出提示且不调用保存', (tester) async {
+    var called = false;
+    await tester.pumpWidget(
+      app(
+        KnowledgeListPage(
+          saveExport: (fileName, text) async {
+            called = true;
+            return '/tmp/knowledge.md';
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('knowledgeExportButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('没有可导出的知识点'), findsOneWidget);
+    expect(called, isFalse);
   });
 
   testWidgets('取消选择文件时不写入', (tester) async {
