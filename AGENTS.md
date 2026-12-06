@@ -1,41 +1,174 @@
-## Agent skills
+# Repository Guidelines
 
-### Issue tracker
+个人 Android 背诵工具「一页纸」的仓库。公开仓库只放应用代码与校验门禁；课程转写、内部规格与本地课程笔记只保留在本地。
 
-Issues and specs live as markdown files under `.scratch/<feature>/` in this repo. See `docs/agents/issue-tracker.md`.
+> **不可协商**
+> - 仓库是 jj colocated：只用 `jj` 做写操作，禁止 `git add/commit/reset/push/tag` 等 Git 写命令。流程见 `skill://jujutsu-workflow`。
+> - 不静默安装或升级工具链（JDK、Android SDK/NDK/CMake、Gradle、字体、模拟器镜像）；先说明名称、版本、来源与回退方式，再用 `ask` 获准。
+> - 不提交 `srt/`、`.scratch/`、`澄潇宇一页纸/`、`learning-records/`、`lessons/`、`reference/`、密钥或 APK。
+> - 推送前必须运行 `tools/check.sh`；它是唯一校验入口。
 
-### Triage labels
+## Project Overview
 
-The five canonical triage roles map to the default label strings. See `docs/agents/triage-labels.md`.
+- 单模块 Flutter Android 应用：Dart 包 `one_page_politics`，applicationId `com.qxyhappy.one_page_politics`，应用名「一页纸」。
+- 面向澄潇宇考研政治：一页纸（内置 549 条考点）、反射场（四类微训练）、工具箱、作战室（计时/真题/导入导出/更新）。
+- 本地优先：条目、进度、真题与音频缓存都在本机；默认系统 TTS 离线；可选 DeepSeek 云语音；应用内更新读取 GitHub Releases 的 `update.json`。
+- 仅 Android，API 24+；正式发布只构建 `arm64-v8a`，走侧载，不做 AAB、商店、iOS 或桌面端。
+- 当前版本 `1.2.3+6`。改版本时必须同时递增 versionName 与 build number，例如 `1.2.3+6` → `1.2.4+7`。
 
-### Domain docs
+## Architecture & Data Flow
 
-Single-context: root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain.md`.
+分层（layer-first）：`pages/` → `providers/`（`ChangeNotifier`）→ `services/` → `models/`；`widgets/`、`theme/` 复用；`data/` 放静态工具箱内容。
 
-## 工具链与安装
+**启动**：`app/lib/main.dart` 是组合根：`SharedPreferences` → `StorageService` → `StudyProvider.load()` / `WarRoomProvider.load()` / `UpdateProvider.load()` → `ThemeController` → `MultiProvider` → `MaterialApp(home: HomeShell)`。没有路由包；四个 Tab 用 `IndexedStack + NavigationBar`，二级页面用 `Navigator.push(MaterialPageRoute(...))`。
 
-- 不得静默安装、下载或升级工具链组件：JDK、Android SDK/NDK/CMake/platforms/build-tools、Gradle 发行包、系统包、字体、模拟器镜像等。
-- 需要安装时，先说明名称、版本、来源、大小、影响与回退方式，并用 `ask` 获得同意；批准后再执行。
-- 构建工具若仍尝试自动安装，立即停止，并在报告中列出安装了哪些组件；不得把自动安装当作没有发生。
-- 不得擅自修改全局工具链配置（`flutter config`、`~/.gradle/gradle.properties`、`JAVA_HOME` 等）；需要修改时先说明并征得同意。
-- 删除或降级工具链同样需要确认。
+**状态与依赖**：`provider` + `context.watch/read`。服务由构造函数注入；平台边界是抽象接口（`TtsEngine`、`UpdateGateway`、`TtsAudioStore`、`TtsHttpTransport`），测试用 fake 实现。TTS 播放状态在 `TtsSheet` 内创建 `TtsService`，不放进全局 Provider。
 
-## 校验
+**内容链路**：`app/assets/default_sheet.md` → `MdParserService` → `KnowledgeItem` → `StudyProvider.filteredItems` → `ItemCard`。解析语法：`# 科目`、`## 章节`、`- [配对] A == B`、`- [对比] A <> B`、`- [对]/[错] ...`；扩展字段 `口诀:|解析:|墓碑词:|备注:|id:`；后缀 `#二轮`、`#配对`；id 缺省时按 `subject|cardType|normalized prompt` 做 FNV-1a，重复 id 报错。
 
-`tools/check.sh` 是唯一校验入口：格式、分析、测试、release 构建与 APK 断言；`.github/workflows` 调用同一脚本。提交前运行；只查代码时设 `SKIP_BUILD=1`（约 10 秒）。
+**持久化**：`StorageService` 在应用文档目录写 `knowledge_items.json`、`exam_records.json`，外层 `{schemaVersion: 1, ...}`；写入走 `.tmp` → 旧文件改 `.bak` → 重命名；坏文件隔离为 `.corrupt-<epochMs>`。`SharedPreferences` 存路径、seed 版本、计时器、遍数、主题、TTS 设置与更新缓存。DeepSeek API Key 明文存本机，禁止导出或写日志。
 
-`lefthook.yml` 为 git CLI 提供 pre-commit（只查代码）与 pre-push（完整）两个钩子。`jj git push` 不执行 git hooks，推送前仍需运行 `tools/check.sh`。
+**TTS**：`TtsSettings` → `createTtsService` 选择 `SystemTtsEngine`（flutter_tts）或 `DeepSeekTtsEngine`（HTTPS WAV，缓存键 `v2|voice|text`）。`TtsService` 用 generation 计数作废旧任务，60 秒看门狗，连续 3 次失败进入降级并停止。原生通道 `one_page_politics/tts_audio` 负责 AAC/M4A 编码（失败回退 WAV）与 `MediaPlayer` 播放。
 
-`flutter` 与 `adb` 在 PATH；`JAVA_HOME` 需指向带 `jlink` 的 JDK——GraalVM 的 `jlink` 会在 `JdkImageTransform` 失败。
+**更新**：`UpdateProvider` 启动静默检查（最多每 24 小时一次，可关）→ 下载到 `updates/`（Range 续传）→ 校验大小、SHA-256、包名、版本与签名 → FileProvider 调系统安装器。清单默认 GitHub Releases；本地联调可用 `--dart-define=UPDATE_MANIFEST_URL=...` 与 `ALLOW_INSECURE_UPDATE=true`，正式构建只接受 HTTPS。原生通道 `one_page_politics/update`。
 
-## 版本控制
+**训练**：`ReflexService.buildQueue` 按 模糊/标星 → 未看 → 眼熟 → 低复习次数 排序；答错置 `fuzzy`，答对只增加 `reviewCount`。
 
-jj colocated 仓库：改动完成后依次 `jj describe`、`jj bookmark set main -r @`、`jj git push --bookmark main`。`origin` 是公开仓库。
+**导入导出**：`file_picker` + `MdExporter` / `MergeService`；导出带显式 `id:`，重新导入按 id 更新而不是重复新增。
 
-子代理开工前先 `jj new`：`jj describe` 只改当前提交的描述，直接在同一提交上编辑会改写共享基线。
+## Key Directories
 
-## 发布范围
+| Path | Purpose |
+|---|---|
+| `app/lib/pages/` | 四个 Tab；`pages/reflex/` 为四类训练页 |
+| `app/lib/providers/` | `StudyProvider`、`WarRoomProvider`、`UpdateProvider`、`ThemeController` |
+| `app/lib/services/` | Markdown 解析、存储、合并/迁移/导出、TTS、更新、计时器、反射队列、计算题生成 |
+| `app/lib/models/` | `KnowledgeItem`、`SheetPath`、`ExamRecord`、`UpdateManifest`、工具箱模型 |
+| `app/lib/widgets/` | 条目卡、路径树、TTS 面板、编辑面板、折线图、更新对话框 |
+| `app/lib/theme/` | `AppColors` 与 `buildAppTheme(Brightness)` |
+| `app/lib/data/` | 静态工具箱内容 |
+| `app/assets/default_sheet.md` | 唯一内置内容资源，549 条 |
+| `app/test/` | 单元/组件测试；共享 fake 在 `test/support/` |
+| `app/android/` | Gradle、Manifest、FileProvider、两个 Kotlin 原生通道 |
+| `tools/` | `check.sh`、`make_update_manifest.sh`、`setup-release-key.sh` |
+| `.github/workflows/` | `ci.yml`、可复用的 `flutter-ci.yml`、tag 触发的 `release.yml` |
+| `docs/agents/` | issue tracker、triage labels、domain 约定 |
+| `docs/adr/` | 领域与架构决策记录（ADR），从 `0001` 起编号 |
+| `GLOSSARY.md` | 领域术语；写 UI/文档前先对齐用词 |
+| 根 `assets/` | 课程页面素材（`course.css`、`quiz.js`），不是应用资源 |
 
-公开仓库只放代码与门禁：`app/`、`.github/`、`tools/`、`assets/`、`docs/`、`README.md`、`AGENTS.md`、`GLOSSARY.md`、`lefthook.yml`、`skills-lock.json`、`.gitignore`。
+公开仓库白名单以 `.gitignore` 与 `tools/check.sh` 的 `FORBIDDEN` 正则共同约束。`srt/`、`.scratch/`、`澄潇宇一页纸/`、`learning-records/`、`lessons/`、`reference/`、`MISSION.md`、`NOTES.md`、`RESOURCES.md`、`澄潇宇考研政治主张整理.md` 均为本地资料。
 
-课程转写 `srt/`、内部工单与规格 `.scratch/`、语料 `澄潇宇一页纸/`、教学笔记 `learning-records/`、`lessons/`、`reference/` 只保留在本地：`.gitignore` 忽略它们，`tools/check.sh` 校验它们未被跟踪。
+## Development Commands
+
+```bash
+# 唯一门禁：白名单 → dart format → flutter analyze → flutter test → release 构建 → APK 断言
+tools/check.sh
+SKIP_BUILD=1 tools/check.sh                       # 约 10 秒，只查代码
+TARGET_PLATFORM=android-arm64 tools/check.sh
+TARGET_PLATFORM=android-arm64 RELEASE_CERT_SHA256=<sha256> tools/check.sh
+
+# 单步
+cd app && dart format --output=none --set-exit-if-changed lib test
+cd app && flutter analyze
+cd app && flutter test
+cd app && flutter test test/tts_service_test.dart
+cd app && flutter test test/tts_service_test.dart --plain-name '降级'
+cd app && flutter build apk --release
+cd app && flutter run -d <device>
+
+# 安装产物
+adb install -r app/build/app/outputs/flutter-apk/app-release.apk
+```
+
+构建阶段需要 `JAVA_HOME`（必须带 `jlink`；GraalVM 会在 `JdkImageTransform` 失败）与 `ANDROID_HOME`。Gradle 已关闭 SDK/JDK 自动下载（`android.builder.sdkDownload=false`、`org.gradle.java.installations.auto-download=false`）。
+
+**发布**：
+
+1. 修改 `app/pubspec.yaml` 的 `version: X.Y.Z+N`，两段都递增。
+2. 运行 `TARGET_PLATFORM=android-arm64 RELEASE_CERT_SHA256=<sha256> tools/check.sh`。
+3. `jj describe`，`jj bookmark set main -r @`，`jj git push --bookmark main`。
+4. 打 tag 并推送：`jj tag set vX.Y.Z -r @`，`jj git push --tag vX.Y.Z`。
+5. `release.yml` 校验 tag 与 versionName 一致、证书匹配，构建 arm64 APK，并上传 `.apk`、`.sha256` 与 `update.json`。
+
+首次发布前运行一次 `tools/setup-release-key.sh`（生成 `~/.config/one-page-politics/` 下的 PKCS12 keystore，并写入 GitHub secrets）。`tools/make_update_manifest.sh` 由 CI 调用生成清单；本机需要 `jq`。
+
+**VCS**：仓库有 `.jj/`，不要执行 Git 写操作，也不要用 `gh pr checkout`。子代理开工前先 `jj new`；`jj describe` 只改当前提交描述，直接在同一提交上编辑会改写共享基线。并行实现用 `~/.local/bin/jj-ws`，规程见 `skill://jj-ws`。GitHub 推送走 HTTPS；必要时先 `gh auth setup-git`。
+
+**Issue 与规格**：规格在 `.scratch/<feature>/spec.md`，issue 在 `.scratch/<feature>/issues/NN-<slug>.md`；triage 标签固定为 `needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。`.scratch/` 只留在本地。
+
+## Code Conventions & Common Patterns
+
+- **Material 导入**：Flutter 3.50 起统一 `import 'package:material_ui/material_ui.dart';`，不要用 `flutter/material.dart`。
+- **文件与命名**：snake_case 文件名；一个文件一个公开主类；私有 widget 以 `_` 前缀放同文件。UI 文案与 doc comment 用简体中文，标识符与 API 名用英文。
+- **模型**：不可变；`const` 构造、`final` 字段、手写 `copyWith`（可空字段用 sentinel）与手写 `toJson/fromJson`。不用 freezed / build_runner / 代码生成。
+- **枚举**：用 enum + extension getter 提供中文标签，例如 `SubjectX`、`CardTypeX`、`StudyStatusX`。
+- **状态**：新增全局状态先考虑 `ChangeNotifier` + Provider；不要引入 Riverpod/Bloc 或第二套 DI。
+- **异步**：可能被新操作取代的流程用 generation 计数或 token 作废；fire-and-forget 用 `unawaited`；`await` 后检查 `mounted`；控制器/计时器在 `dispose` 中释放。
+- **错误**：解析器返回 `ParseResult.errors/warnings`；服务抛带 `message` 的类型化异常；Provider 捕获后暴露 `error` 或 SnackBar，不崩溃。`app/lib` 内不要用 `print`/`debugPrint` 记日志。
+- **内容改动**：只改 `app/assets/default_sheet.md` 或对应解析/导出测试；保持显式 id 稳定，避免导入时产生重复条目。
+- **权限与门禁联动**：release 必须声明 `INTERNET` 与 `REQUEST_INSTALL_PACKAGES`，禁止存储权限。改 Manifest、版本或更新逻辑时同步更新 `tools/check.sh` 的断言与测试。
+- **测试替身**：手写 fake（`implements` 接口或 `extends` 真类），不用 mockito/mocktail；平台通道用 `TestDefaultBinaryMessengerBinding` 模拟。
+- **依赖**：新增包或改变构建/状态管理方案前先讨论；当前生产依赖只有 `material_ui`、`provider`、`path_provider`、`shared_preferences`、`file_picker`、`flutter_tts`。
+
+## Important Files
+
+| Path | Why |
+|---|---|
+| `app/lib/main.dart` | 组合根与 Provider 装配 |
+| `app/lib/providers/study_provider.dart` | 内容、路径、筛选、遮罩与进度中心 |
+| `app/lib/services/md_parser_service.dart` | Markdown 语法、校验、确定性 id |
+| `app/lib/services/storage_service.dart` | 文档目录 JSON、备份/隔离、prefs 键 |
+| `app/lib/models/knowledge_item.dart` | 核心实体、枚举与 JSON |
+| `app/lib/pages/tab1_sheet_page.dart` + `app/lib/widgets/item_card.dart` | 主学习界面 |
+| `app/lib/services/tts_service.dart` | 播放状态机、暂停、降级与看门狗 |
+| `app/lib/services/tts_engine.dart` / `deepseek_tts_engine.dart` / `tts_audio_store.dart` | 系统/云 TTS 与原生音频通道 |
+| `app/lib/services/tts_service_factory.dart` | 按设置组装 TTS 后端 |
+| `app/lib/services/update_service.dart` / `update_gateway.dart` | 清单获取、下载、校验、安装 |
+| `app/lib/models/update_manifest.dart` | 清单 schema 与字段校验 |
+| `app/lib/providers/update_provider.dart` | 24h 静默检查、进度、安装门控 |
+| `app/lib/services/merge_service.dart` / `seed_migration.dart` / `md_exporter.dart` | 导入导出与 seed 演进 |
+| `app/lib/services/reflex_service.dart` + `app/lib/pages/reflex/` | 微训练队列与四类页面 |
+| `app/lib/providers/war_room_provider.dart` + `services/study_timer.dart` | 计时器、遍数、真题记录 |
+| `app/assets/default_sheet.md` | 内置内容 |
+| `app/pubspec.yaml` / `app/analysis_options.yaml` | 版本、依赖、lint |
+| `app/android/app/src/main/AndroidManifest.xml` / `MainActivity.kt` | 权限、FileProvider、原生通道注册 |
+| `app/android/app/build.gradle.kts` | signing、ABI 过滤、SDK/Java 版本 |
+| `tools/check.sh` | 唯一校验入口 |
+| `.github/workflows/flutter-ci.yml` / `release.yml` | CI 与发布 |
+| `README.md` / `app/README.md` / `app/docs/device-acceptance.md` | 使用、构建、真机验收 |
+
+文档可能滞后：版本以 `app/pubspec.yaml` 为准；`app/README.md` 的版本号、`device-acceptance.md` 的测试数量与 APK 哈希是历史记录，不要当作当前值。领域决策记录在 `docs/adr/`，从 `0001` 起编号。
+
+## Runtime/Tooling Preferences
+
+- **Flutter/Dart**：CI 固定 Flutter `3.50.0`、Dart `^3.14.0`；本机使用 stable。Android compileSdk/targetSdk `36`，minSdk `24`。
+- **JDK/Gradle**：CI 用 Temurin JDK `25`；Gradle `9.5.0`、AGP `9.3.1`、Kotlin `2.4.20`，Java/Kotlin target `17`。
+- **签名**：release 使用专用 PKCS12 keystore；`key.properties` 存在时启用 release signing，否则回退 debug 签名。keystore 丢失将无法发布可覆盖安装的新版本，必须离线备份。
+- **工具链安装**：任何 JDK/SDK/NDK/CMake/Gradle/字体/镜像的下载或升级都必须先征得同意；不要修改全局 `flutter config`、`~/.gradle/gradle.properties`、`JAVA_HOME` 等配置。
+- **VCS**：jj；不要用 Git 写命令。提交信息跟随仓库历史语言；无历史时用中文，类型前缀保持英文。
+- **Hooks**：当前仓库没有 `lefthook.yml`，不要假设 pre-commit/pre-push 会自动跑检查；推送前手动执行 `tools/check.sh`。
+- **技能锁**：`skills-lock.json` 当前为空（`{"version":2,"skills":{}}`）。
+- **网络边界**：除可选的 DeepSeek TTS 与 GitHub Releases 更新检查外，不引入后端、分析或遥测。
+
+## Testing & QA
+
+- 框架：仅 `flutter_test`；现有 19 个测试文件，单元测试为主，5 个 widget 测试。没有 `integration_test/`、golden、mockito、`dart_test.yaml` 或覆盖率门槛。
+- 目录：测试名与被测模块对应（`md_parser_test.dart`、`tts_service_test.dart`、`update_provider_test.dart` 等）；共享 fixture 放 `app/test/support/`。
+- 常用模式：
+  - `SharedPreferences.setMockInitialValues({...})` 后 `await SharedPreferences.getInstance()`。
+  - 临时目录 `Directory.systemTemp.createTemp(...)`，`tearDown` 递归删除。
+  - 平台通道用 `setMockMethodCallHandler` / `handlePlatformMessage`，`tearDown` 清理。
+  - 下载测试用本机 `HttpServer`（支持 Range/416/取消）；时间与随机数用注入的 `clock`/`now`/`Random(seed)`。
+  - 长异步用 `Completer` 门控与带超时的 `waitFor`；widget 测试用 `pumpAndSettle()`，防抖用显式 `pump(Duration)`。
+- 命令：
+
+```bash
+cd app && flutter test
+cd app && flutter test test/update_service_test.dart
+cd app && flutter test test/update_service_test.dart --plain-name '<用例名或片段>'
+cd app && flutter test --coverage      # 生成 app/coverage/lcov.info，非门禁
+```
+
+- 交付前至少运行 `SKIP_BUILD=1 tools/check.sh`；推送或发布前运行完整 `tools/check.sh`。CI 的 `ci.yml` 在 push `main`/`device-tts-release` 与 PR 上调用同一脚本。
+- 真机/模拟器验收记录在 `app/docs/device-acceptance.md`；音频、系统 TTS、安装器与签名覆盖安装必须用真机确认，模拟器无音频，不能替代听感结论。
