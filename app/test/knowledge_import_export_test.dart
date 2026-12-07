@@ -8,6 +8,7 @@ import 'package:one_page_politics/services/knowledge_point_exporter.dart';
 import 'package:one_page_politics/services/knowledge_point_parser.dart';
 import 'package:one_page_politics/services/knowledge_point_storage.dart';
 import 'package:one_page_politics/services/knowledge_progress_storage.dart';
+import 'package:one_page_politics/services/knowledge_seed_service.dart';
 
 import 'support/knowledge_fixtures.dart';
 
@@ -40,6 +41,7 @@ void main() {
       storage: storage,
       parser: KnowledgePointParser(),
       progressStorage: progressStorage,
+      seedService: KnowledgeSeedService.none(),
     );
     await provider.load();
   });

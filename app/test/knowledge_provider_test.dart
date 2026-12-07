@@ -8,6 +8,7 @@ import 'package:one_page_politics/providers/knowledge_provider.dart';
 import 'package:one_page_politics/services/knowledge_point_parser.dart';
 import 'package:one_page_politics/services/knowledge_point_storage.dart';
 import 'package:one_page_politics/services/knowledge_progress_storage.dart';
+import 'package:one_page_politics/services/knowledge_seed_service.dart';
 
 import 'support/knowledge_fixtures.dart';
 
@@ -27,6 +28,7 @@ void main() {
       storage: storage,
       parser: KnowledgePointParser(),
       progressStorage: progressStorage,
+      seedService: KnowledgeSeedService.none(),
     );
   });
 
@@ -187,6 +189,7 @@ void main() {
       storage: storage,
       parser: KnowledgePointParser(),
       progressStorage: progressStorage,
+      seedService: KnowledgeSeedService.none(),
     );
     await reloaded.load();
     expect(reloaded.points.map((point) => point.id), [
@@ -344,6 +347,7 @@ void main() {
       storage: storage,
       parser: KnowledgePointParser(),
       progressStorage: progressStorage,
+      seedService: KnowledgeSeedService.none(),
     );
     await reloaded.load();
     expect(reloaded.isRead('001'), isTrue);
@@ -357,6 +361,7 @@ void main() {
       storage: storage,
       parser: KnowledgePointParser(),
       progressStorage: progressStorage,
+      seedService: KnowledgeSeedService.none(),
     );
     await again.load();
     expect(again.isStarred('001'), isFalse);
@@ -367,6 +372,7 @@ void main() {
       storage: storage,
       parser: KnowledgePointParser(),
       progressStorage: FailingKnowledgeProgressStorage(),
+      seedService: KnowledgeSeedService.none(),
     );
     await failing.load();
     await failing.importMarkdown(
@@ -465,6 +471,7 @@ void main() {
       storage: storage,
       parser: KnowledgePointParser(),
       progressStorage: progressStorage,
+      seedService: KnowledgeSeedService.none(),
     );
     await reloaded.load();
     expect(reloaded.progressFor('999').reviewCount, 4);

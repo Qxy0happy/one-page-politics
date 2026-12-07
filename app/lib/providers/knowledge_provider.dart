@@ -5,6 +5,7 @@ import '../models/knowledge_progress.dart';
 import '../services/knowledge_point_parser.dart';
 import '../services/knowledge_point_storage.dart';
 import '../services/knowledge_progress_storage.dart';
+import '../services/knowledge_seed_service.dart';
 
 /// 列表的阅读状态筛选；与科目筛选、搜索可叠加。
 enum KnowledgeFilter { all, unread, starred }
@@ -76,11 +77,13 @@ class KnowledgeProvider extends ChangeNotifier {
     required this.storage,
     required this.parser,
     required this.progressStorage,
+    required this.seedService,
   });
 
   final KnowledgePointStorage storage;
   final KnowledgePointParser parser;
   final KnowledgeProgressStorage progressStorage;
+  final KnowledgeSeedService seedService;
 
   List<KnowledgePoint> _points = const [];
   Map<String, KnowledgeProgress> _progress = const {};
@@ -89,6 +92,7 @@ class KnowledgeProvider extends ChangeNotifier {
   String _query = '';
   bool _loading = true;
   String? _error;
+  String? _seedError;
   String? _progressError;
   Future<void>? _progressWrite;
 
@@ -98,6 +102,9 @@ class KnowledgeProvider extends ChangeNotifier {
   String get query => _query;
   bool get loading => _loading;
   String? get error => _error;
+
+  /// 内置知识点读取或解析失败的信息；已存库不受影响。
+  String? get seedError => _seedError;
 
   /// 最近一次进度写入失败的信息；下一次写入成功后清空。
   String? get progressError => _progressError;
@@ -202,14 +209,17 @@ class KnowledgeProvider extends ChangeNotifier {
   Future<void> load() async {
     _loading = true;
     _error = null;
+    _seedError = null;
     _progressError = null;
     notifyListeners();
+    var storageFailed = false;
     try {
       final saved = await storage.load();
       _points = _sorted(saved ?? const []);
     } catch (error) {
       _points = const [];
       _error = error.toString();
+      storageFailed = true;
     }
     try {
       _progress = await progressStorage.load();
@@ -217,8 +227,36 @@ class KnowledgeProvider extends ChangeNotifier {
       // 进度文件问题不应挡住只读知识点库；损坏文件已由存储层隔离。
       _progress = const {};
     }
+    // 库损坏时不再写入，避免覆盖用户原文件。
+    if (!storageFailed) await _seedIfNeeded();
     _loading = false;
     notifyListeners();
+  }
+
+  /// 空库或 seed 修订号变化时导入内置知识点；按 ID upsert，不删除用户导入条目。
+  Future<void> _seedIfNeeded() async {
+    if (_points.isNotEmpty && !seedService.needsSeed) return;
+    try {
+      final files = await seedService.loadFiles();
+      if (files.isEmpty) return;
+      final parsed = parser.parseAll(files);
+      if (!parsed.isValid) {
+        _seedError = '内置知识点解析失败：${parsed.errors.first}';
+        return;
+      }
+      if (parsed.points.isEmpty) return;
+      final byId = {for (final point in _points) point.id: point};
+      for (final point in parsed.points) {
+        byId[point.id] = point;
+      }
+      final next = _sorted(byId.values.toList());
+      await storage.save(next);
+      _points = next;
+      _error = null;
+      await seedService.markApplied();
+    } catch (error) {
+      _seedError = '内置知识点加载失败：$error';
+    }
   }
 
   /// 打开一次知识点详情：标记已读并累加一次复习次数。

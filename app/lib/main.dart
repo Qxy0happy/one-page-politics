@@ -11,6 +11,7 @@ import 'providers/war_room_provider.dart';
 import 'services/knowledge_point_parser.dart';
 import 'services/knowledge_point_storage.dart';
 import 'services/knowledge_progress_storage.dart';
+import 'services/knowledge_seed_service.dart';
 import 'services/md_parser_service.dart';
 import 'services/storage_service.dart';
 import 'services/update_gateway.dart';
@@ -29,6 +30,7 @@ Future<void> main() async {
     storage: KnowledgePointStorage(),
     parser: KnowledgePointParser(),
     progressStorage: KnowledgeProgressStorage(),
+    seedService: KnowledgeSeedService(preferences: prefs),
   );
   await knowledge.load();
   final update = UpdateProvider(

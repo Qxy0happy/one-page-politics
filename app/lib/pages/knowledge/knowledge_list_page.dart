@@ -60,10 +60,24 @@ class KnowledgeListPage extends StatelessWidget {
             );
           }
           if (provider.points.isEmpty) {
-            return _EmptyState(onImport: () => _import(context));
+            return Column(
+              children: [
+                if (provider.seedError != null)
+                  KnowledgeProgressErrorBanner(
+                    key: const Key('knowledgeSeedError'),
+                    message: provider.seedError!,
+                  ),
+                Expanded(child: _EmptyState(onImport: () => _import(context))),
+              ],
+            );
           }
           return Column(
             children: [
+              if (provider.seedError != null)
+                KnowledgeProgressErrorBanner(
+                  key: const Key('knowledgeSeedError'),
+                  message: provider.seedError!,
+                ),
               _IndexPanel(provider: provider),
               _SearchPanel(provider: provider),
               _StatusFilterBar(provider: provider),

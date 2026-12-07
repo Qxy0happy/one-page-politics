@@ -5,8 +5,6 @@ import 'package:provider/provider.dart';
 
 import '../providers/update_provider.dart';
 import 'knowledge/knowledge_list_page.dart';
-import 'tab1_sheet_page.dart';
-import 'tab2_reflex_page.dart';
 import 'tab3_toolbox_page.dart';
 import 'tab4_war_room_page.dart';
 
@@ -18,15 +16,13 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
-  static const _warRoomIndex = 3;
+  static const _warRoomIndex = 2;
   var _index = 0;
 
   static const _pages = [
-    Tab1SheetPage(),
-    Tab2ReflexPage(),
+    KnowledgeListPage(),
     Tab3ToolboxPage(),
     Tab4WarRoomPage(),
-    KnowledgeListPage(),
   ];
 
   @override
@@ -77,14 +73,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         onDestinationSelected: (value) => setState(() => _index = value),
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            selectedIcon: Icon(Icons.menu_book),
-            label: '一页纸',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.bolt_outlined),
-            selectedIcon: Icon(Icons.bolt),
-            label: '反射场',
+            icon: Icon(Icons.library_books_outlined),
+            selectedIcon: Icon(Icons.library_books),
+            label: '知识点',
           ),
           NavigationDestination(
             icon: Icon(Icons.handyman_outlined),
@@ -95,11 +86,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             icon: Icon(Icons.timer_outlined),
             selectedIcon: Icon(Icons.timer),
             label: '作战室',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.library_books_outlined),
-            selectedIcon: Icon(Icons.library_books),
-            label: '知识点',
           ),
         ],
       ),

@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 
-/// 知识点进度写入失败时的行内提示；列表与详情共用。
+/// 知识点进度写入或内置 seed 失败时的行内提示；列表与详情共用。
 class KnowledgeProgressErrorBanner extends StatelessWidget {
   const KnowledgeProgressErrorBanner({super.key, required this.message});
 

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:one_page_politics/pages/knowledge/knowledge_list_page.dart';
 import 'package:one_page_politics/providers/knowledge_provider.dart';
 import 'package:one_page_politics/services/knowledge_point_parser.dart';
+import 'package:one_page_politics/services/knowledge_seed_service.dart';
 import 'package:one_page_politics/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 
@@ -22,6 +23,7 @@ void main() {
       storage: storage,
       parser: KnowledgePointParser(),
       progressStorage: progressStorage,
+      seedService: KnowledgeSeedService.none(),
     );
     await provider.load();
   });
@@ -115,6 +117,7 @@ void main() {
       storage: storage,
       parser: KnowledgePointParser(),
       progressStorage: progressStorage,
+      seedService: KnowledgeSeedService.none(),
     );
     await provider.load();
     await provider.importMarkdown(
@@ -251,6 +254,7 @@ void main() {
       storage: storage,
       parser: KnowledgePointParser(),
       progressStorage: FailingKnowledgeProgressStorage(),
+      seedService: KnowledgeSeedService.none(),
     );
     await provider.load();
     await provider.importMarkdown(
