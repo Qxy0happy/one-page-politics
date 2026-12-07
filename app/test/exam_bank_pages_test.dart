@@ -137,6 +137,10 @@ void main() {
 
     expect(find.textContaining('2025-07'), findsNothing);
     expect(find.textContaining('2025-17'), findsOneWidget);
+
+    await tester.tap(find.textContaining('2025-17'));
+    await tester.pumpAndSettle();
+    expect(find.text('累计答错 1 次'), findsOneWidget);
   });
 
   testWidgets('筛选无结果时给出空状态', (tester) async {
@@ -171,6 +175,27 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('2025-07'), findsNothing);
+    expect(find.textContaining('2025-17'), findsOneWidget);
+  });
+
+  testWidgets('标签筛选', (tester) async {
+    final provider = await _loadedProvider();
+    await tester.pumpWidget(_app(provider));
+    await tester.pumpAndSettle();
+
+    final tagChip = find.byKey(const Key('examTagFilter-墓碑词'));
+    await tester.ensureVisible(tagChip);
+    await tester.tap(tagChip);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('2025-07'), findsOneWidget);
+    expect(find.textContaining('2025-17'), findsNothing);
+
+    final allTags = find.byKey(const Key('examTagFilter-all'));
+    await tester.ensureVisible(allTags);
+    await tester.tap(allTags);
+    await tester.pumpAndSettle();
+
     expect(find.textContaining('2025-17'), findsOneWidget);
   });
 }

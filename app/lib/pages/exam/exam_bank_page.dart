@@ -42,6 +42,7 @@ class _ExamBankPageState extends State<ExamBankPage> {
   ExamType? _type;
   var _status = ExamStatusFilter.all;
   var _mapping = ExamMappingFilter.all;
+  String? _tag;
 
   bool _matchesStatus(ExamQuestion question, ExamBankProvider provider) {
     final progress = provider.progressFor(question.id);
@@ -82,6 +83,12 @@ class _ExamBankPageState extends State<ExamBankPage> {
                   .toSet()
                   .toList()
                 ..sort((a, b) => b.compareTo(a));
+          final tags =
+              provider.questions
+                  .expand((question) => question.tags)
+                  .toSet()
+                  .toList()
+                ..sort();
           final filtered = provider.questions
               .where((question) {
                 if (_year != null && question.year != _year) {
@@ -99,6 +106,9 @@ class _ExamBankPageState extends State<ExamBankPage> {
                 }
                 if (_mapping == ExamMappingFilter.unmapped &&
                     question.kpIds.isNotEmpty) {
+                  return false;
+                }
+                if (_tag != null && !question.tags.contains(_tag)) {
                   return false;
                 }
                 return _matchesStatus(question, provider);
@@ -130,6 +140,11 @@ class _ExamBankPageState extends State<ExamBankPage> {
                 provider: provider,
                 value: _mapping,
                 onChanged: (value) => setState(() => _mapping = value),
+              ),
+              _TagFilter(
+                tags: tags,
+                value: _tag,
+                onChanged: (value) => setState(() => _tag = value),
               ),
               if (provider.progressError != null)
                 Padding(
@@ -363,6 +378,46 @@ class _MappingFilterBar extends StatelessWidget {
               label: Text('${filter.label} ${counts[filter]}'),
               selected: value == filter,
               onSelected: (_) => onChanged(filter),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TagFilter extends StatelessWidget {
+  const _TagFilter({
+    required this.tags,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<String> tags;
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    if (tags.isEmpty) return const SizedBox.shrink();
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Row(
+        children: [
+          ChoiceChip(
+            key: const Key('examTagFilter-all'),
+            label: const Text('全部标签'),
+            selected: value == null,
+            onSelected: (_) => onChanged(null),
+          ),
+          for (final tag in tags) ...[
+            const SizedBox(width: 8),
+            ChoiceChip(
+              key: Key('examTagFilter-$tag'),
+              label: Text(tag),
+              selected: value == tag,
+              onSelected: (_) => onChanged(tag),
             ),
           ],
         ],

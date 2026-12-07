@@ -96,6 +96,7 @@ void main() {
       '选项字母': examBlock(options: '- A. 甲\n- C. 丙\n- D. 丁\n- E. 戊'),
       '多选题': examBlock(metadata: '`多选` · `马原` · `未归类`', answer: '> 答案：A'),
       '选项 A 内容为空': examBlock(options: '- A. \n- B. 乙\n- C. 丙\n- D. 丁'),
+      '选项 B 内容为空': examBlock(options: '- A. 甲\n- B.\n- C. 丙\n- D. 丁'),
       '答案字母重复': examBlock(answer: '> 答案：CC'),
     };
 

@@ -372,7 +372,10 @@ class _QuestionDraft {
 
     if (option != null) {
       options.add(
-        ExamOption(label: option.group(1)!, text: option.group(2)!.trim()),
+        ExamOption(
+          label: option.group(1)!,
+          text: (option.group(2) ?? '').trim(),
+        ),
       );
       return;
     }

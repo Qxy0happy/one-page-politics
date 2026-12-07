@@ -146,6 +146,16 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
                 TextButton(onPressed: _redo, child: const Text('重做')),
               ],
             ),
+            if (progress.wrongCount > 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                '累计答错 ${progress.wrongCount} 次',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppColors.muted(Theme.of(context).brightness),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             _AnswerCard(answer: question.answer.join()),
             const SizedBox(height: 12),

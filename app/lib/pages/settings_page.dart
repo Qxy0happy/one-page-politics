@@ -71,7 +71,7 @@ class SettingsPage extends StatelessWidget {
             Text(
               '共 ${examBank.questions.length} 道 · 已做 ${examBank.doneCount} · '
               '正确率 ${(examBank.accuracy * 100).round()}% · '
-              '标星 ${examBank.starredCount}',
+              '错题 ${examBank.wrongCount} · 标星 ${examBank.starredCount}',
             ),
             const SizedBox(height: 4),
             Text(

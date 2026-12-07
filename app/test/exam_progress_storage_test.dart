@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -48,6 +49,29 @@ void main() {
 
     await storage.clear();
     expect(await storage.load(), isEmpty);
+  });
+
+  test('写入 schemaVersion 1 的 items 对象', () async {
+    await storage.save({
+      '2025-07': ExamProgress(
+        id: '2025-07',
+        selected: const ['C'],
+        correct: true,
+        answeredAt: DateTime.utc(2026, 12, 7),
+      ),
+    });
+    final raw = jsonDecode(
+      await File('${directory.path}/${ExamProgressStorage.fileName}')
+          .readAsString(),
+    ) as Map<String, dynamic>;
+
+    expect(raw['schemaVersion'], 1);
+    expect(raw['items'], isA<Map<String, dynamic>>());
+    expect(raw.containsKey('progress'), isFalse);
+    final item = (raw['items'] as Map)['2025-07'] as Map;
+    expect(item['selected'], ['C']);
+    expect(item['correct'], isTrue);
+    expect(item.containsKey('id'), isFalse);
   });
 
   test('损坏文件隔离后返回空进度', () async {

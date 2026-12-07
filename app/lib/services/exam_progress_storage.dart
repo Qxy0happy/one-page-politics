@@ -24,20 +24,22 @@ class ExamProgressStorage {
         schemaMessage: '题目进度版本不兼容，请先导出备份',
         schemaException: ExamProgressStorageException.new,
         encode: (progress) => {
-          'progress': progress.values
-              .map((item) => item.toJson())
-              .toList(growable: false),
+          'items': {
+            for (final entry in progress.entries)
+              entry.key: entry.value.toJson(),
+          },
         },
         decode: (json) {
-          final raw = json['progress'];
-          if (raw is! List) throw const FormatException('progress 不是列表');
+          final raw = json['items'];
+          if (raw is! Map) throw const FormatException('items 不是对象');
           final progress = <String, ExamProgress>{};
-          for (final entry in raw.whereType<Map>()) {
-            final item = ExamProgress.fromJson(
-              Map<String, dynamic>.from(entry),
-            );
-            if (item.id.isEmpty) continue;
-            progress[item.id] = item;
+          for (final entry in raw.entries) {
+            if (entry.key is! String || entry.value is! Map) continue;
+            final id = entry.key as String;
+            progress[id] = ExamProgress.fromJson({
+              ...Map<String, dynamic>.from(entry.value as Map),
+              'id': id,
+            });
           }
           return progress;
         },

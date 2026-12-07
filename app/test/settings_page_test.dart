@@ -77,6 +77,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('已做 1'), findsOneWidget);
+    expect(find.textContaining('错题 0'), findsOneWidget);
     expect(find.textContaining('覆盖 1 / 3'), findsOneWidget);
 
     await tester.tap(find.text('清空全部数据'));
