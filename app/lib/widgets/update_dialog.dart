@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/update_provider.dart';
+import '../services/update_format.dart';
 
 Future<void> showUpdateDialog(BuildContext context) {
   return showDialog<void>(
@@ -53,7 +54,7 @@ class UpdateDialog extends StatelessWidget {
               Text('当前版本 ${update.currentVersionLabel}'),
               const SizedBox(height: 4),
               Text(
-                '${manifest.sizeLabel} · ${_dateLabel(manifest.publishedAt)}',
+                '${manifest.sizeLabel} · ${formatUpdateDate(manifest.publishedAt)}',
                 style: theme.textTheme.bodySmall,
               ),
               if (manifest.notes.isNotEmpty) ...[
@@ -137,13 +138,6 @@ class UpdateDialog extends StatelessWidget {
         child: Text(update.phase == UpdatePhase.error ? '重试' : '下载并安装'),
       ),
     ];
-  }
-
-  String _dateLabel(DateTime value) {
-    final local = value.toLocal();
-    final month = local.month.toString().padLeft(2, '0');
-    final day = local.day.toString().padLeft(2, '0');
-    return '${local.year}-$month-$day';
   }
 
   String _mb(int bytes) => '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';

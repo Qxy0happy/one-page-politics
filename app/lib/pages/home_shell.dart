@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/update_provider.dart';
-import '../widgets/update_dialog.dart';
 import 'exam/exam_bank_page.dart';
 import 'knowledge/knowledge_list_page.dart';
+import 'settings_page.dart';
 import 'tab3_toolbox_page.dart';
 
 class HomeShell extends StatefulWidget {
@@ -58,7 +58,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         duration: const Duration(seconds: 6),
         action: SnackBarAction(
           label: '查看',
-          onPressed: () => unawaited(showUpdateDialog(context)),
+          onPressed: () => unawaited(
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
+            ),
+          ),
         ),
       ),
     );

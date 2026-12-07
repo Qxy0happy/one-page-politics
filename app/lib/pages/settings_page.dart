@@ -1,24 +1,16 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/exam_bank_provider.dart';
 import '../providers/knowledge_provider.dart';
 import '../providers/update_provider.dart';
+import '../services/legacy_exam_records.dart';
+import '../services/update_format.dart';
 import '../widgets/update_dialog.dart';
 
 /// 设置页：统计、清空数据、版本与更新。
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({
-    super.key,
-    this.documentsDirectory,
-    this.deleteLegacyRecords,
-  });
-
-  /// 测试注入；默认真实应用文档目录。
-  final Future<Directory> Function()? documentsDirectory;
+  const SettingsPage({super.key, this.deleteLegacyRecords});
 
   /// 测试注入；默认删除遗留的套卷记录文件。
   final Future<void> Function()? deleteLegacyRecords;
@@ -126,7 +118,7 @@ class SettingsPage extends StatelessWidget {
               leading: const Icon(Icons.new_releases_outlined),
               title: Text('新版本 v${available.versionName}'),
               subtitle: Text(
-                '${available.sizeLabel} · ${_updateDate(available.publishedAt)}',
+                '${available.sizeLabel} · ${formatUpdateDate(available.publishedAt)}',
               ),
               trailing: FilledButton(
                 onPressed: () => showUpdateDialog(context),
@@ -228,27 +220,11 @@ class SettingsPage extends StatelessWidget {
       await injected();
       return;
     }
-    final directory =
-        await (documentsDirectory ?? getApplicationDocumentsDirectory)();
-    for (final name in const [
-      'exam_records.json',
-      'exam_records.json.bak',
-      'exam_records.json.tmp',
-    ]) {
-      final file = File('${directory.path}/$name');
-      if (await file.exists()) await file.delete();
-    }
+    await deleteLegacyExamRecords();
   }
 
   void _snack(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  String _updateDate(DateTime value) {
-    final local = value.toLocal();
-    final month = local.month.toString().padLeft(2, '0');
-    final day = local.day.toString().padLeft(2, '0');
-    return '${local.year}-$month-$day';
   }
 }

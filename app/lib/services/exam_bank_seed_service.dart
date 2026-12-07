@@ -61,7 +61,7 @@ class ExamBankSeedService {
           ExamParseError(
             fileName: fileName,
             line: 1,
-            message: '无法读取题目文件：$error',
+            message: '无法读取真题文件：$error',
           ),
         );
         continue;
@@ -79,7 +79,7 @@ class ExamBankSeedService {
           ExamParseError(
             fileName: 'index.md',
             line: 0,
-            message: '重复题目 ID：${question.id}',
+            message: '重复真题 ID：${question.id}',
           ),
         );
       } else {

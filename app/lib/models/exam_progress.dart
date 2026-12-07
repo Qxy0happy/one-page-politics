@@ -30,6 +30,7 @@ class ExamProgress {
 
   static const _unset = Object();
 
+  /// 以作答时间判定；仅标星但未作答仍为未做。
   bool get isAnswered => answeredAt != null;
 
   ExamAnswerStatus get status => !isAnswered

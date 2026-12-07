@@ -17,7 +17,7 @@ void main() {
   const indexKey = ExamBankSeedService.indexKey;
   const directory = ExamBankSeedService.assetDirectory;
 
-  test('按索引加载多年份题目', () async {
+  test('按索引加载多年份真题', () async {
     final assets = {
       indexKey: '# 题库索引\n\n- 2025.md\n- 2003.md\n',
       '${directory}2025.md': examFile(blocks: [examBlock()]),
@@ -56,7 +56,7 @@ void main() {
 
     final missingFile = await _service({indexKey: '# 题库索引\n\n- 2025.md\n'})
         .load();
-    expect(missingFile.errors.single.message, contains('无法读取题目文件'));
+    expect(missingFile.errors.single.message, contains('无法读取真题文件'));
   });
 
   test('文件头年份不一致会报错', () async {
@@ -87,7 +87,7 @@ void main() {
     );
   });
 
-  test('一个文件坏不影响另一个文件的有效题目', () async {
+  test('一个文件坏不影响另一个文件的有效真题', () async {
     final assets = {
       indexKey: '# 题库索引\n\n- 2025.md\n- 2024.md\n',
       '${directory}2025.md': examFile(blocks: [examBlock()]),

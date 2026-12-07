@@ -60,13 +60,13 @@ void main() {
     expect(question.analysis, '');
   });
 
-  test('重复题目 ID 报错并保留第一条', () {
+  test('重复真题 ID 报错并保留第一条', () {
     final result = _parse(examFile(blocks: [examBlock(), examBlock()]));
 
     expect(result.questions, hasLength(1));
     expect(
       result.errors.map((error) => error.message).join(),
-      contains('重复题目 ID'),
+      contains('重复真题 ID'),
     );
   });
 
@@ -110,7 +110,7 @@ void main() {
     }
   });
 
-  test('文件头年份、题目年份与无题目分别报错', () {
+  test('文件头年份、真题年份与无真题分别报错', () {
     final headerMismatch = _parse(
       examFile(header: '# 2024 真题 · 精选', blocks: [examBlock()]),
     );
@@ -124,11 +124,11 @@ void main() {
     );
     expect(
       questionMismatch.errors.map((error) => error.message).join(),
-      contains('题目年份'),
+      contains('真题年份'),
     );
 
     final empty = _parse(examFile(blocks: const []));
-    expect(empty.errors.map((error) => error.message).join(), contains('没有题目'));
+    expect(empty.errors.map((error) => error.message).join(), contains('没有真题'));
   });
 
   test('空文件与非法题目标题报错', () {
@@ -142,5 +142,16 @@ void main() {
       badHeading.errors.map((error) => error.message).join(),
       contains('题目标题格式非法'),
     );
+
+    final threeDigit = _parse(
+      '# 2025 真题 · 精选\n\n> 来源：合成测试\n\n'
+      '## 2025-001\n\n`单选` · `马原` · `未归类`\n',
+    );
+    expect(threeDigit.questions, isEmpty);
+    final headingError = threeDigit.errors.singleWhere(
+      (error) => error.message.contains('题目标题格式非法'),
+    );
+    expect(headingError.line, 5);
+    expect(headingError.message, contains('## 2025-001'));
   });
 }

@@ -1,4 +1,4 @@
-/// 题库的题目模型：一道真题是最小练习单元，ID 为 `YYYY-NN`。
+/// 题库的真题模型：一道真题是最小练习单元，ID 为 `YYYY-NN`。
 library;
 
 enum ExamType { single, multiple }
@@ -36,12 +36,16 @@ ExamSubject? examSubjectForLabel(String label) {
   return null;
 }
 
-/// 题目选项；[label] 为 A–E，[text] 不含字母前缀。
+/// 真题选项；[label] 为 A–E，[text] 不含字母前缀。
 class ExamOption {
   const ExamOption({required this.label, required this.text});
 
   final String label;
   final String text;
+
+  ExamOption copyWith({String? label, String? text}) {
+    return ExamOption(label: label ?? this.label, text: text ?? this.text);
+  }
 
   Map<String, dynamic> toJson() => {'label': label, 'text': text};
 

@@ -7,28 +7,6 @@ import '../../providers/exam_bank_provider.dart';
 import '../../theme/app_theme.dart';
 import 'exam_question_page.dart';
 
-enum ExamStatusFilter { all, unseen, correct, wrong, starred }
-
-extension ExamStatusFilterX on ExamStatusFilter {
-  String get label => switch (this) {
-    ExamStatusFilter.all => '全部',
-    ExamStatusFilter.unseen => '未做',
-    ExamStatusFilter.correct => '做对',
-    ExamStatusFilter.wrong => '做错',
-    ExamStatusFilter.starred => '标星',
-  };
-}
-
-enum ExamMappingFilter { all, mapped, unmapped }
-
-extension ExamMappingFilterX on ExamMappingFilter {
-  String get label => switch (this) {
-    ExamMappingFilter.all => '全部',
-    ExamMappingFilter.mapped => '已映射',
-    ExamMappingFilter.unmapped => '未归类',
-  };
-}
-
 class ExamBankPage extends StatefulWidget {
   const ExamBankPage({super.key});
 
@@ -43,17 +21,6 @@ class _ExamBankPageState extends State<ExamBankPage> {
   var _status = ExamStatusFilter.all;
   var _mapping = ExamMappingFilter.all;
   String? _tag;
-
-  bool _matchesStatus(ExamQuestion question, ExamBankProvider provider) {
-    final progress = provider.progressFor(question.id);
-    return switch (_status) {
-      ExamStatusFilter.all => true,
-      ExamStatusFilter.unseen => !progress.isAnswered,
-      ExamStatusFilter.correct => progress.status == ExamAnswerStatus.correct,
-      ExamStatusFilter.wrong => progress.status == ExamAnswerStatus.wrong,
-      ExamStatusFilter.starred => progress.starred,
-    };
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +41,7 @@ class _ExamBankPageState extends State<ExamBankPage> {
             );
           }
           if (provider.questions.isEmpty) {
-            return const Center(child: Text('题库还没有题目'));
+            return const Center(child: Text('题库还没有真题'));
           }
 
           final years =
@@ -89,31 +56,14 @@ class _ExamBankPageState extends State<ExamBankPage> {
                   .toSet()
                   .toList()
                 ..sort();
-          final filtered = provider.questions
-              .where((question) {
-                if (_year != null && question.year != _year) {
-                  return false;
-                }
-                if (_subject != null && question.subject != _subject) {
-                  return false;
-                }
-                if (_type != null && question.type != _type) {
-                  return false;
-                }
-                if (_mapping == ExamMappingFilter.mapped &&
-                    question.kpIds.isEmpty) {
-                  return false;
-                }
-                if (_mapping == ExamMappingFilter.unmapped &&
-                    question.kpIds.isNotEmpty) {
-                  return false;
-                }
-                if (_tag != null && !question.tags.contains(_tag)) {
-                  return false;
-                }
-                return _matchesStatus(question, provider);
-              })
-              .toList(growable: false);
+          final filtered = provider.filtered(
+            year: _year,
+            subject: _subject,
+            type: _type,
+            status: _status,
+            mapping: _mapping,
+            tag: _tag,
+          );
 
           return Column(
             children: [
@@ -156,7 +106,7 @@ class _ExamBankPageState extends State<ExamBankPage> {
                 ),
               Expanded(
                 child: filtered.isEmpty
-                    ? const Center(child: Text('没有符合筛选的题目'))
+                    ? const Center(child: Text('没有符合筛选的真题'))
                     : ListView.builder(
                         padding: const EdgeInsets.only(top: 4, bottom: 16),
                         itemCount: filtered.length,
@@ -198,6 +148,45 @@ class _Summary extends StatelessWidget {
   }
 }
 
+typedef _FilterChipItem = ({
+  Key key,
+  String label,
+  bool selected,
+  VoidCallback onSelected,
+});
+
+/// 横向筛选行；六组筛选共用，Key 由各筛选自行提供。
+class _FilterChipRow extends StatelessWidget {
+  const _FilterChipRow({
+    required this.items,
+    this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 0),
+  });
+
+  final List<_FilterChipItem> items;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: padding,
+      child: Row(
+        children: [
+          for (var index = 0; index < items.length; index++) ...[
+            if (index > 0) const SizedBox(width: 8),
+            ChoiceChip(
+              key: items[index].key,
+              label: Text(items[index].label),
+              selected: items[index].selected,
+              onSelected: (_) => items[index].onSelected(),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _YearFilter extends StatelessWidget {
   const _YearFilter({
     required this.years,
@@ -211,28 +200,22 @@ class _YearFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      child: Row(
-        children: [
-          ChoiceChip(
-            key: const Key('examYearFilter-all'),
-            label: const Text('全部年份'),
-            selected: value == null,
-            onSelected: (_) => onChanged(null),
+    return _FilterChipRow(
+      items: [
+        (
+          key: const Key('examYearFilter-all'),
+          label: '全部年份',
+          selected: value == null,
+          onSelected: () => onChanged(null),
+        ),
+        for (final year in years)
+          (
+            key: Key('examYearFilter-$year'),
+            label: '$year',
+            selected: value == year,
+            onSelected: () => onChanged(year),
           ),
-          for (final year in years) ...[
-            const SizedBox(width: 8),
-            ChoiceChip(
-              key: Key('examYearFilter-$year'),
-              label: Text('$year'),
-              selected: value == year,
-              onSelected: (_) => onChanged(year),
-            ),
-          ],
-        ],
-      ),
+      ],
     );
   }
 }
@@ -245,28 +228,22 @@ class _SubjectFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      child: Row(
-        children: [
-          ChoiceChip(
-            key: const Key('examSubjectFilter-all'),
-            label: const Text('全部科目'),
-            selected: value == null,
-            onSelected: (_) => onChanged(null),
+    return _FilterChipRow(
+      items: [
+        (
+          key: const Key('examSubjectFilter-all'),
+          label: '全部科目',
+          selected: value == null,
+          onSelected: () => onChanged(null),
+        ),
+        for (final subject in ExamSubject.values)
+          (
+            key: Key('examSubjectFilter-${subject.name}'),
+            label: subject.label,
+            selected: value == subject,
+            onSelected: () => onChanged(subject),
           ),
-          for (final subject in ExamSubject.values) ...[
-            const SizedBox(width: 8),
-            ChoiceChip(
-              key: Key('examSubjectFilter-${subject.name}'),
-              label: Text(subject.label),
-              selected: value == subject,
-              onSelected: (_) => onChanged(subject),
-            ),
-          ],
-        ],
-      ),
+      ],
     );
   }
 }
@@ -279,28 +256,23 @@ class _TypeFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return _FilterChipRow(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: Row(
-        children: [
-          ChoiceChip(
-            key: const Key('examTypeFilter-all'),
-            label: const Text('全部题型'),
-            selected: value == null,
-            onSelected: (_) => onChanged(null),
+      items: [
+        (
+          key: const Key('examTypeFilter-all'),
+          label: '全部题型',
+          selected: value == null,
+          onSelected: () => onChanged(null),
+        ),
+        for (final type in ExamType.values)
+          (
+            key: Key('examTypeFilter-${type.name}'),
+            label: type.label,
+            selected: value == type,
+            onSelected: () => onChanged(type),
           ),
-          for (final type in ExamType.values) ...[
-            const SizedBox(width: 8),
-            ChoiceChip(
-              key: Key('examTypeFilter-${type.name}'),
-              label: Text(type.label),
-              selected: value == type,
-              onSelected: (_) => onChanged(type),
-            ),
-          ],
-        ],
-      ),
+      ],
     );
   }
 }
@@ -325,22 +297,16 @@ class _StatusFilterBar extends StatelessWidget {
       ExamStatusFilter.wrong: provider.wrongCount,
       ExamStatusFilter.starred: provider.starredCount,
     };
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      child: Row(
-        children: [
-          for (final filter in ExamStatusFilter.values) ...[
-            if (filter.index > 0) const SizedBox(width: 8),
-            ChoiceChip(
-              key: Key('examStatusFilter-${filter.name}'),
-              label: Text('${filter.label} ${counts[filter]}'),
-              selected: value == filter,
-              onSelected: (_) => onChanged(filter),
-            ),
-          ],
-        ],
-      ),
+    return _FilterChipRow(
+      items: [
+        for (final filter in ExamStatusFilter.values)
+          (
+            key: Key('examStatusFilter-${filter.name}'),
+            label: '${filter.label} ${counts[filter]}',
+            selected: value == filter,
+            onSelected: () => onChanged(filter),
+          ),
+      ],
     );
   }
 }
@@ -358,30 +324,21 @@ class _MappingFilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mapped = provider.questions
-        .where((question) => question.kpIds.isNotEmpty)
-        .length;
     final counts = {
       ExamMappingFilter.all: provider.questions.length,
-      ExamMappingFilter.mapped: mapped,
-      ExamMappingFilter.unmapped: provider.questions.length - mapped,
+      ExamMappingFilter.mapped: provider.mappedQuestionCount,
+      ExamMappingFilter.unmapped: provider.unmappedQuestionCount,
     };
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      child: Row(
-        children: [
-          for (final filter in ExamMappingFilter.values) ...[
-            if (filter.index > 0) const SizedBox(width: 8),
-            ChoiceChip(
-              key: Key('examMappingFilter-${filter.name}'),
-              label: Text('${filter.label} ${counts[filter]}'),
-              selected: value == filter,
-              onSelected: (_) => onChanged(filter),
-            ),
-          ],
-        ],
-      ),
+    return _FilterChipRow(
+      items: [
+        for (final filter in ExamMappingFilter.values)
+          (
+            key: Key('examMappingFilter-${filter.name}'),
+            label: '${filter.label} ${counts[filter]}',
+            selected: value == filter,
+            onSelected: () => onChanged(filter),
+          ),
+      ],
     );
   }
 }
@@ -400,28 +357,22 @@ class _TagFilter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (tags.isEmpty) return const SizedBox.shrink();
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      child: Row(
-        children: [
-          ChoiceChip(
-            key: const Key('examTagFilter-all'),
-            label: const Text('全部标签'),
-            selected: value == null,
-            onSelected: (_) => onChanged(null),
+    return _FilterChipRow(
+      items: [
+        (
+          key: const Key('examTagFilter-all'),
+          label: '全部标签',
+          selected: value == null,
+          onSelected: () => onChanged(null),
+        ),
+        for (final tag in tags)
+          (
+            key: Key('examTagFilter-$tag'),
+            label: tag,
+            selected: value == tag,
+            onSelected: () => onChanged(tag),
           ),
-          for (final tag in tags) ...[
-            const SizedBox(width: 8),
-            ChoiceChip(
-              key: Key('examTagFilter-$tag'),
-              label: Text(tag),
-              selected: value == tag,
-              onSelected: (_) => onChanged(tag),
-            ),
-          ],
-        ],
-      ),
+      ],
     );
   }
 }

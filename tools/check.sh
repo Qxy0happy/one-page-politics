@@ -25,6 +25,21 @@ if printf '%s\n' "$TRACKED" | grep -Eq "$FORBIDDEN"; then
   fail "上述路径被 git 跟踪；它们只保留在本地（见 .gitignore）"
 fi
 
+step "题库资产白名单：只允许 index.md 与 YYYY.md"
+EXAM_ASSETS="$(printf '%s\n' "$TRACKED" | grep '^app/assets/exam_bank/' || true)"
+[ -n "$EXAM_ASSETS" ] || fail "未跟踪任何题库资产：app/assets/exam_bank/"
+BAD_EXAM_ASSETS="$(printf '%s\n' "$EXAM_ASSETS" | grep -Ev '^app/assets/exam_bank/(index\.md|[0-9]{4}\.md)$' || true)"
+if [ -n "$BAD_EXAM_ASSETS" ]; then
+  printf '%s\n' "$BAD_EXAM_ASSETS" >&2
+  fail "app/assets/exam_bank/ 只允许 index.md 与 YYYY.md；原始 PDF/docx 留在本地"
+fi
+
+step "原始文档白名单：PDF/docx/pptx 不进版本控制"
+if printf '%s\n' "$TRACKED" | grep -Eiq '\.(pdf|docx|pptx)$'; then
+  printf '%s\n' "$TRACKED" | grep -Ei '\.(pdf|docx|pptx)$' >&2
+  fail "原始文档被 git 跟踪；仓库只保留精选后的 Markdown"
+fi
+
 cd "$APP"
 
 step "dart format"

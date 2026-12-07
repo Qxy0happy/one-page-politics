@@ -63,3 +63,6 @@ RESOURCES.md
 learning-records/
 lessons/
 reference/
+
+# Kotlin compiler session metadata
+**/.kotlin/

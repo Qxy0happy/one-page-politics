@@ -153,7 +153,7 @@ void main() {
     await tester.tap(subjectChip);
     await tester.pumpAndSettle();
 
-    expect(find.text('没有符合筛选的题目'), findsOneWidget);
+    expect(find.text('没有符合筛选的真题'), findsOneWidget);
   });
 
   testWidgets('已映射与未归类筛选', (tester) async {

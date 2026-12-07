@@ -30,7 +30,7 @@ final _optionLine = RegExp(r'^- ([A-E])\.(?: (.*))?$');
 /// 独立解析题库 Markdown；不依赖 Flutter 与 Provider。
 class ExamQuestionParser {
   static final _fileHeading = RegExp(r'^# (\d{4}) 真题(?: · .+)?$');
-  static final _questionHeading = RegExp(r'^## (\d{4})-(\d{2,})$');
+  static final _questionHeading = RegExp(r'^## (\d{4})-(\d{2})$');
   static final _kpId = RegExp(r'^\d{3}$');
 
   ExamParseResult parse(
@@ -108,7 +108,7 @@ class ExamQuestionParser {
     }
     if (questions.isEmpty && errors.isEmpty) {
       errors.add(
-        ExamParseError(fileName: fileName, line: 1, message: '文件没有题目'),
+        ExamParseError(fileName: fileName, line: 1, message: '文件没有真题'),
       );
     }
     return ExamParseResult(
@@ -133,10 +133,10 @@ class ExamQuestionParser {
     }
 
     if (draft.year != fileYear) {
-      fail(draft.headingLine, '题目年份 ${draft.year} 与文件名年份 $fileYear 不一致');
+      fail(draft.headingLine, '真题年份 ${draft.year} 与文件名年份 $fileYear 不一致');
     }
     if (!seenIds.add(draft.id)) {
-      fail(draft.headingLine, '重复题目 ID：${draft.id}');
+      fail(draft.headingLine, '重复真题 ID：${draft.id}');
     }
 
     var type = ExamType.single;

@@ -110,11 +110,12 @@ void main() {
           .join('\n');
       expect(head, contains('> 来源：'), reason: '$name 缺少来源说明');
       expect(head, contains('> 说明：'), reason: '$name 缺少内容说明');
+      expect(head, contains('> 下架：'), reason: '$name 缺少下架说明');
     }
     expect(
       years,
       indexedFiles.map((name) => int.parse(name.substring(0, 4))).toSet(),
-      reason: '每个年份文件都要有题目',
+      reason: '每个年份文件都要有真题',
     );
 
     final knownKpIds = <String>{};

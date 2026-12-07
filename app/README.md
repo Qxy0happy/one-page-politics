@@ -4,15 +4,23 @@
 
 功能规格与工单保存在本地 `.scratch/`，不随仓库发布；验收记录见 `app/docs/device-acceptance.md`。
 
-当前版本：`1.2.5+8`（release `v1.2.5`），仅 arm64-v8a。
+当前版本：`1.3.0+9`（release `v1.3.0`），仅 arm64-v8a。
 
 ## 三个 Tab
 
 | Tab | 用途 |
 |---|---|
-| 知识点 | 内置 100 个知识点 / 53 个子知识点；科目筛选、已读/未读/标星、全文搜索、编号跳转、彩色正文、朗读（系统离线语音或 DeepSeek 云语音，合成音频本地压制缓存） |
+| 知识点 | 内置 100 个知识点 / 53 个子知识点；科目筛选、已读/未读/标星、全文搜索、编号跳转、彩色正文、朗读（系统离线语音或 DeepSeek 云语音，合成音频本地压制缓存）；右上角设置入口 |
+| 真题 | 内置 208 道真题（2003–2026）；年份/科目/题型/状态/标签/映射筛选、答题即时判分、解析摘要与第三方原文、单题进度与标星、知识点反链与「未归类」 |
 | 工具箱 | 选择题兵法、大题与抄材料等静态方法资料 |
-| 作战室 | 双计时器与学习遍数、真题记录、计时/计分折线图、知识点统计、版本更新与清空数据 |
+
+## 题库
+
+- 资产在 `app/assets/exam_bank/`：`index.md` 列出 2003–2026 的 `YYYY.md`，共 208 道单选/多选；原始 PDF/docx 不进仓库。
+- 真题 ID 为 `YYYY-NN`，每年一个 Markdown，每题含题干、4/5 个选项、答案、解析摘要、可展开原文、来源、标签与 0..n 个知识点映射。
+- `ExamBankSeedService` 读取资产，`ExamQuestionParser` 严格解析（错误带文件与行号），`ExamBankProvider` 暴露筛选、统计、`answer`、`toggleStar`、`clearProgress` 与 `questionsForPoint`。
+- 进度只写 `exam_progress.json`：`{schemaVersion: 1, items: {questionId: {selected, correct, wrongCount, starred, answeredAt}}}`；无作答记录=未做，标星但未作答仍为未做；已作答时 `correct` 为真/假表示做对/做错；移除真题的旧进度忽略。
+- 清空数据只清知识点进度与题目进度，内置知识库与题库保留；知识点详情显示相关真题，未映射题仍可浏览与练习。
 
 ## 知识点内容
 
@@ -21,12 +29,12 @@
 - 知识点按原稿编号 `NNN` 与子知识点 `NNN.M` 识别；颜色标签只作视觉强调，界面不显示 `<red>` 等字面标签。
 - 列表可把本机 Markdown 增量导入：先显示新增/更新/缺失预览，确认后落库；缺失条目隐藏但进度保留。
 - 导出生成可重新导入的 Markdown，保留编号、颜色标签与说明结构。
-- 进度存在应用文档目录：`knowledge_points.json`（库）与 `knowledge_point_progress.json`（已读、标星、复习次数），与真题文件分离。
+- 进度存在应用文档目录：`knowledge_points.json`（库）与 `knowledge_point_progress.json`（已读、标星、复习次数），与题目进度文件分离。
 
 ## 应用内更新
 
 - 更新源：`https://github.com/Qxy0happy/one-page-politics/releases/latest/download/update.json`。
-- 触发：作战室手动检查；启动时静默检查，最多每 24 小时请求一次，可在版本卡关闭。启动检查只读取清单，不自动下载。
+- 触发：设置页手动检查；启动时静默检查，最多每 24 小时请求一次，可在设置页关闭。启动检查只读取清单，不自动下载。
 - 清单字段：`schemaVersion`、`versionCode`、`versionName`、`minSdk`、`publishedAt`、`notes`、`apk.url`、`apk.size`、`apk.sha256`。应用只接受 HTTPS 更新地址；本地联调可用 `--dart-define=UPDATE_MANIFEST_URL=... --dart-define=ALLOW_INSECURE_UPDATE=true` 覆盖，正式构建不设置后者。
 - 下载：完整 APK，写入 `getTemporaryDirectory()/updates/`；中断后用 Range 续传，`.part` 保留到下次重试。Android 侧载不支持字节级差分包。
 - 校验：安装前计算 SHA-256、读取安装包包名与 versionCode，并比较下载包与已安装应用的签名证书；任一不一致都拒绝安装。校验通过后再交给系统安装器。
@@ -45,7 +53,7 @@
 环境：Flutter 3.50 / Dart 3.14（`sdk: ^3.14.0`），使用现有 Android SDK 与带 `jlink` 的 JDK；项目不使用代码生成。
 
 ```bash
-tools/check.sh            # 格式、分析、202 个测试、release 构建与 APK 断言
+tools/check.sh            # 白名单、格式、分析、233 个测试、release 构建与 APK 断言
 SKIP_BUILD=1 tools/check.sh  # 只查代码
 ```
 
@@ -88,8 +96,8 @@ TARGET_PLATFORM=android-arm64 RELEASE_CERT_SHA256=<证书 SHA-256> tools/check.s
   脚本在 `~/.config/one-page-politics/` 生成 PKCS12 keystore 与密码文件，并写入 GitHub Actions secrets；keystore 与密码必须离线备份。
 - 本地没有 `app/android/key.properties` 时，Gradle 退回 debug 签名，便于开发；正式发布必须由 Release 工作流注入专用 keystore。
 - `app/android/key.properties` 与 `*.keystore` 已被 `.gitignore` 忽略，不得提交。
-- 包名固定为 `com.qxyhappy.one_page_politics`；版本号取自 `pubspec.yaml`（当前 `1.2.5+8`）。
-- 覆盖安装要求签名一致。v1.1.0 及更早版本使用本机 debug 签名，无法覆盖升级到专用签名版本；首次安装专用签名版本（v1.2.0 或更高）前必须卸载旧版，学习进度、真题记录与音频缓存会丢失。v1.2.0 及之后的专用签名版本可互相覆盖。
+- 包名固定为 `com.qxyhappy.one_page_politics`；版本号取自 `pubspec.yaml`（当前 `1.3.0+9`）。
+- 覆盖安装要求签名一致。v1.1.0 及更早版本使用本机 debug 签名，无法覆盖升级到专用签名版本；首次安装专用签名版本（v1.2.0 或更高）前必须卸载旧版，学习进度、题目进度与音频缓存会丢失。v1.2.0 及之后的专用签名版本可互相覆盖。
 - 后续更新递增 build number，不更换签名。`tools/check.sh` 的 `RELEASE_CERT_SHA256` 断言与 Release 工作流会阻止错误签名的发布。
 
 ## 安装
@@ -103,9 +111,9 @@ adb install -r app/build/app/outputs/flutter-apk/app-release.apk
 
 手动方式：把 `app-release.apk` 传到手机，用文件管理器打开并按提示允许“安装未知应用”。已安装旧版时直接覆盖安装；签名不一致时必须先卸载。
 
-安装后首次启动会自动导入内置知识点。卸载会删除本机进度与真题记录；重装只恢复内置正文，不恢复已读、标星、复习次数或真题。
+安装后首次启动会自动导入内置知识点并加载题库。卸载会删除本机进度与题目进度；重装只恢复内置正文与题库，不恢复已读、标星、复习次数或题目进度。
 
-应用内更新：作战室 → 版本与更新 → 检查更新；或等待启动时的静默提示。下载完成后按系统界面提示确认安装。首次使用前需允许本应用安装未知应用。
+应用内更新：知识点页 → 设置 → 检查更新；或等待启动时的静默提示。下载完成后按系统界面提示确认安装。首次使用前需允许本应用安装未知应用。
 
 ## TTS 故障排查
 
@@ -118,7 +126,7 @@ adb install -r app/build/app/outputs/flutter-apk/app-release.apk
 5. 连续 3 条朗读失败会进入“语音引擎无响应”降级态，点“重试”从当前知识点继续。
 6. 仍无中文语音时，按面板提示安装语音数据后点“重试”重新初始化。
 
-TTS 的任何失败都不会写入知识点的已读、标星、复习次数或真题记录。
+TTS 的任何失败都不会写入知识点的已读、标星、复习次数或题目进度。
 
 ### DeepSeek 云语音（可选）
 
@@ -136,11 +144,12 @@ TTS 的任何失败都不会写入知识点的已读、标星、复习次数或�
 ## 已知边界
 
 - 仅面向 Android 个人侧载；仅 arm64-v8a，最低 Android 7.0（API 24）。不做应用商店、AAB、iOS/桌面。
-- 知识点正文随 APK 内置，应用内不提供正文编辑；更新正文需要改 assets 并发布新版本。
-- 不提供反射场或基于知识点的训练题；工具箱为静态资料。
+- 知识点正文与题库随 APK 内置，应用内不提供编辑；更新内容需要改 assets 并发布新版本。
+- 题库只按单题练习，不提供套卷模式、计时、自动计分或独立错题本；工具箱为静态资料。
+- v1.3.0 移除作战室、双计时器、学习遍数与套卷记录，旧数据不迁移；统计、清空与更新在设置页。
 - 应用内更新只下载完整 APK，不做字节级差分包；不做后台下载、静默安装与系统级自动更新。
-- 启动检查需要访问 GitHub；可在版本卡关闭，关闭后只保留手动检查。
-- 不提供进度备份/恢复、云同步与多设备迁移；卸载或更换签名会丢失本机进度与真题记录。
+- 启动检查需要访问 GitHub；可在设置页关闭，关闭后只保留手动检查。
+- 不提供进度备份/恢复、云同步与多设备迁移；卸载或更换签名会丢失本机进度与题目进度。
 - 专用 keystore 与密码丢失后，无法再发布可覆盖安装的新版本；脚本会提示备份，但不提供密钥托管。
 - DeepSeek API Key 以明文保存在本机 `SharedPreferences`，仅适合个人设备；不提供加密存储与缓存容量管理。
 - 不提供后台播放、锁屏播放、蓝牙/耳机路由、音频焦点与通话打断处理。
