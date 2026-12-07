@@ -1,23 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/exam_record.dart';
-import '../models/knowledge_item.dart';
 
 Future<ExamRecord?> showExamRecordDialog(
   BuildContext context, {
-  required List<KnowledgeItem> items,
   ExamRecord? existing,
 }) {
   return showDialog<ExamRecord>(
     context: context,
-    builder: (_) => _ExamRecordDialog(items: items, existing: existing),
+    builder: (_) => _ExamRecordDialog(existing: existing),
   );
 }
 
 class _ExamRecordDialog extends StatefulWidget {
-  const _ExamRecordDialog({required this.items, this.existing});
+  const _ExamRecordDialog({this.existing});
 
-  final List<KnowledgeItem> items;
   final ExamRecord? existing;
 
   @override
@@ -30,7 +27,6 @@ class _ExamRecordDialogState extends State<_ExamRecordDialog> {
   late final TextEditingController _multi;
   late final TextEditingController _note;
   late DateTime _date;
-  late Set<String> _linked;
   String? _error;
 
   @override
@@ -42,7 +38,6 @@ class _ExamRecordDialogState extends State<_ExamRecordDialog> {
     _multi = TextEditingController(text: '${record?.multiCorrect ?? 0}');
     _note = TextEditingController(text: record?.note ?? '');
     _date = record?.date ?? DateTime.now();
-    _linked = {...?record?.linkedWrongItemIds};
   }
 
   @override
@@ -62,16 +57,6 @@ class _ExamRecordDialogState extends State<_ExamRecordDialog> {
       lastDate: DateTime(2030),
     );
     if (picked != null) setState(() => _date = picked);
-  }
-
-  Future<void> _pickLinked() async {
-    final result = await showModalBottomSheet<Set<String>>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _ItemPicker(items: widget.items, selected: _linked),
-    );
-    if (result != null) setState(() => _linked = result);
   }
 
   void _save() {
@@ -99,7 +84,7 @@ class _ExamRecordDialogState extends State<_ExamRecordDialog> {
         createdAt: widget.existing?.createdAt ?? now,
         singleCorrect: single,
         multiCorrect: multi,
-        linkedWrongItemIds: _linked.toList(growable: false),
+        linkedWrongItemIds: const [],
         note: _note.text.trim(),
       ),
     );
@@ -166,12 +151,6 @@ class _ExamRecordDialogState extends State<_ExamRecordDialog> {
                 ],
               ),
               const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _pickLinked,
-                icon: const Icon(Icons.link, size: 18),
-                label: Text('关联错题（${_linked.length}）'),
-              ),
-              const SizedBox(height: 10),
               TextField(
                 controller: _note,
                 maxLines: 3,
@@ -196,107 +175,6 @@ class _ExamRecordDialogState extends State<_ExamRecordDialog> {
         ),
         FilledButton(onPressed: _save, child: const Text('保存')),
       ],
-    );
-  }
-}
-
-class _ItemPicker extends StatefulWidget {
-  const _ItemPicker({required this.items, required this.selected});
-
-  final List<KnowledgeItem> items;
-  final Set<String> selected;
-
-  @override
-  State<_ItemPicker> createState() => _ItemPickerState();
-}
-
-class _ItemPickerState extends State<_ItemPicker> {
-  final _search = TextEditingController();
-  late final Set<String> _selected = {...widget.selected};
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final query = _search.text.trim().toLowerCase();
-    final items = widget.items
-        .where((item) {
-          if (query.isEmpty) return true;
-          return '${item.prompt} ${item.answer} ${item.subject.label}'
-              .toLowerCase()
-              .contains(query);
-        })
-        .toList(growable: false);
-
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _search,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: '搜索条目',
-                      prefixIcon: const Icon(Icons.search),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: () => Navigator.of(context).pop(_selected),
-                  child: Text('完成 ${_selected.length}'),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              itemCount: items.length,
-              itemBuilder: (context, index) {
-                final item = items[index];
-                return CheckboxListTile(
-                  dense: true,
-                  value: _selected.contains(item.id),
-                  onChanged: (value) {
-                    setState(() {
-                      if (value == true) {
-                        _selected.add(item.id);
-                      } else {
-                        _selected.remove(item.id);
-                      }
-                    });
-                  },
-                  title: Text(
-                    item.prompt,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    '${item.subject.label} · ${item.chapter}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

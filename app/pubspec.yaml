@@ -62,7 +62,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/default_sheet.md
     - assets/knowledge_points/
 
   # To add assets to your application, add an assets section, like this:

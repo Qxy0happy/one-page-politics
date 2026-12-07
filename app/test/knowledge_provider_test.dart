@@ -507,4 +507,35 @@ void main() {
         .toSet();
     expect(ids, {'001'});
   });
+
+  test('clearProgress 清空已读与标星但保留知识点内容', () async {
+    await provider.load();
+    await provider.importMarkdown(
+      fileName: 'review.md',
+      text: sampleReviewMarkdown,
+    );
+    await provider.markRead('001');
+    await provider.toggleStar('037');
+    final pointCount = provider.totalCount;
+
+    await provider.clearProgress();
+
+    expect(pointCount, greaterThan(0));
+    expect(provider.totalCount, pointCount);
+    expect(provider.starredCount, 0);
+    expect(provider.unreadCount, pointCount);
+    expect(await progressStorage.load(), isEmpty);
+
+    final reloaded = KnowledgeProvider(
+      storage: storage,
+      parser: KnowledgePointParser(),
+      progressStorage: progressStorage,
+      seedService: KnowledgeSeedService.none(),
+    );
+    await reloaded.load();
+
+    expect(reloaded.totalCount, pointCount);
+    expect(reloaded.starredCount, 0);
+    expect(reloaded.unreadCount, pointCount);
+  });
 }

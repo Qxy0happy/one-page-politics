@@ -3,12 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:one_page_politics/pages/home_shell.dart';
 import 'package:one_page_politics/pages/knowledge/knowledge_list_page.dart';
 import 'package:one_page_politics/providers/knowledge_provider.dart';
-import 'package:one_page_politics/providers/study_provider.dart';
 import 'package:one_page_politics/providers/update_provider.dart';
 import 'package:one_page_politics/providers/war_room_provider.dart';
 import 'package:one_page_politics/services/knowledge_point_parser.dart';
 import 'package:one_page_politics/services/knowledge_seed_service.dart';
-import 'package:one_page_politics/services/md_parser_service.dart';
 import 'package:one_page_politics/services/storage_service.dart';
 import 'package:one_page_politics/services/update_service.dart';
 import 'package:provider/provider.dart';
@@ -24,12 +22,7 @@ void main() {
     SharedPreferences.setMockInitialValues({'update.checkOnLaunch': false});
     final prefs = await SharedPreferences.getInstance();
     final storage = StorageService(prefs);
-    final study = StudyProvider(storage: storage, parser: MdParserService());
-    final warRoom = WarRoomProvider(
-      storage: storage,
-      prefs: prefs,
-      study: study,
-    );
+    final warRoom = WarRoomProvider(storage: storage, prefs: prefs);
     final update = UpdateProvider(
       service: UpdateService(gateway: FakeUpdateGateway()),
       prefs: prefs,
@@ -46,7 +39,6 @@ void main() {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider<StudyProvider>.value(value: study),
           ChangeNotifierProvider<WarRoomProvider>.value(value: warRoom),
           ChangeNotifierProvider<UpdateProvider>.value(value: update),
           ChangeNotifierProvider<KnowledgeProvider>.value(value: knowledge),

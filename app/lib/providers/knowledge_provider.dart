@@ -280,6 +280,31 @@ class KnowledgeProvider extends ChangeNotifier {
     return _persistProgress();
   }
 
+  /// 清空已读、标星与复习次数；只删进度文件，保留内置及已导入的知识点。
+  Future<void> clearProgress() {
+    _progress = const {};
+    notifyListeners();
+    final previous = _progressWrite;
+    final write =
+        (previous == null
+                ? Future<void>.value()
+                : previous.catchError((Object _) {}))
+            .then((_) => progressStorage.clear())
+            .then<void>(
+              (_) {
+                if (_progressError == null) return;
+                _progressError = null;
+                notifyListeners();
+              },
+              onError: (Object error) {
+                _progressError = '进度清空失败：$error';
+                notifyListeners();
+              },
+            );
+    _progressWrite = write;
+    return write;
+  }
+
   /// 串行写入完整进度快照，避免快速连续操作互相覆盖；失败只暴露错误，不抛出。
   Future<void> _persistProgress() {
     final snapshot = Map<String, KnowledgeProgress>.unmodifiable(_progress);

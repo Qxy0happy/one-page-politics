@@ -7,18 +7,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/exam_record.dart';
 import '../services/storage_service.dart';
 import '../services/study_timer.dart';
-import 'study_provider.dart';
 
 class WarRoomProvider extends ChangeNotifier {
-  WarRoomProvider({
-    required this.storage,
-    required this.prefs,
-    required this.study,
-  });
+  WarRoomProvider({required this.storage, required this.prefs});
 
   final StorageService storage;
   final SharedPreferences prefs;
-  final StudyProvider study;
 
   late final StudyTimer methodTimer = StudyTimer(
     key: 'method',
@@ -29,7 +23,7 @@ class WarRoomProvider extends ChangeNotifier {
 
   late final StudyTimer sheetTimer = StudyTimer(
     key: 'sheet',
-    label: '一页纸 30min',
+    label: '知识点 30min',
     duration: const Duration(minutes: 30),
     prefs: prefs,
   );
@@ -112,7 +106,6 @@ class WarRoomProvider extends ChangeNotifier {
   Future<void> addRecord(ExamRecord record) async {
     _records = [..._records.where((item) => item.id != record.id), record];
     await storage.saveRecords(_records);
-    await study.starItems(record.linkedWrongItemIds);
     notifyListeners();
   }
 
@@ -122,6 +115,7 @@ class WarRoomProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 只清空真题记录、计时器与学习遍数；知识点进度由知识库 Provider 清空。
   Future<void> clearAll() async {
     _records = const [];
     _passCount = 0;
