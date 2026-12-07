@@ -3,15 +3,16 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pages/home_shell.dart';
+import 'providers/exam_bank_provider.dart';
 import 'providers/knowledge_provider.dart';
 import 'providers/theme_controller.dart';
 import 'providers/update_provider.dart';
-import 'providers/war_room_provider.dart';
+import 'services/exam_bank_seed_service.dart';
+import 'services/exam_progress_storage.dart';
 import 'services/knowledge_point_parser.dart';
 import 'services/knowledge_point_storage.dart';
 import 'services/knowledge_progress_storage.dart';
 import 'services/knowledge_seed_service.dart';
-import 'services/storage_service.dart';
 import 'services/update_gateway.dart';
 import 'services/update_service.dart';
 import 'theme/app_theme.dart';
@@ -19,9 +20,6 @@ import 'theme/app_theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
-  final storage = StorageService(prefs);
-  final warRoom = WarRoomProvider(storage: storage, prefs: prefs);
-  await warRoom.load();
   final knowledge = KnowledgeProvider(
     storage: KnowledgePointStorage(),
     parser: KnowledgePointParser(),
@@ -29,6 +27,11 @@ Future<void> main() async {
     seedService: KnowledgeSeedService(preferences: prefs),
   );
   await knowledge.load();
+  final examBank = ExamBankProvider(
+    seedService: ExamBankSeedService(),
+    progressStorage: ExamProgressStorage(),
+  );
+  await examBank.load();
   final update = UpdateProvider(
     service: UpdateService(
       gateway: const AndroidUpdateGateway(),
@@ -42,9 +45,9 @@ Future<void> main() async {
   runApp(
     OnePageApp(
       theme: theme,
-      warRoom: warRoom,
       update: update,
       knowledge: knowledge,
+      examBank: examBank,
     ),
   );
 }
@@ -53,24 +56,24 @@ class OnePageApp extends StatelessWidget {
   const OnePageApp({
     super.key,
     required this.theme,
-    required this.warRoom,
     required this.update,
     required this.knowledge,
+    required this.examBank,
   });
 
   final ThemeController theme;
-  final WarRoomProvider warRoom;
   final UpdateProvider update;
   final KnowledgeProvider knowledge;
+  final ExamBankProvider examBank;
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: theme),
-        ChangeNotifierProvider.value(value: warRoom),
         ChangeNotifierProvider.value(value: update),
         ChangeNotifierProvider.value(value: knowledge),
+        ChangeNotifierProvider.value(value: examBank),
       ],
       child: Consumer<ThemeController>(
         builder: (context, themeController, _) {

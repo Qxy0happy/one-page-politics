@@ -63,6 +63,7 @@ flutter:
 
   assets:
     - assets/knowledge_points/
+    - assets/exam_bank/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

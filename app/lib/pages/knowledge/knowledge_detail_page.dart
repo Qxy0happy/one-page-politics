@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/exam_question.dart';
 import '../../models/knowledge_point.dart';
+import '../../providers/exam_bank_provider.dart';
 import '../../providers/knowledge_provider.dart';
 import '../../services/knowledge_tts.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/knowledge_progress_banner.dart';
 import '../../widgets/tts_sheet.dart';
+import '../exam/exam_question_page.dart';
 
 class KnowledgeDetailPage extends StatefulWidget {
   const KnowledgeDetailPage({
@@ -68,6 +71,8 @@ class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
     final provider = context.watch<KnowledgeProvider>();
     final progress = provider.progressFor(point.id);
     final starred = progress.isStarred;
+    final examBank = context.watch<ExamBankProvider>();
+    final related = examBank.questionsForPoint(point.id);
 
     return Scaffold(
       appBar: AppBar(
@@ -136,6 +141,37 @@ class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
             ],
             if (point.intro.isEmpty && point.subPoints.isEmpty)
               Text('（原稿此处无正文）', style: TextStyle(color: muted)),
+            if (related.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              Text(
+                '相关真题',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final question in related)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    title: Text(
+                      '${question.id} · ${question.subject.label} · '
+                      '${question.type.label}',
+                    ),
+                    subtitle: Text(
+                      question.stem,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ExamQuestionPage(question: question),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ],
         ),
       ),

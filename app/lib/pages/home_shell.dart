@@ -4,9 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/update_provider.dart';
+import '../widgets/update_dialog.dart';
+import 'exam/exam_bank_page.dart';
 import 'knowledge/knowledge_list_page.dart';
 import 'tab3_toolbox_page.dart';
-import 'tab4_war_room_page.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -16,13 +17,12 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
-  static const _warRoomIndex = 2;
   var _index = 0;
 
   static const _pages = [
     KnowledgeListPage(),
+    ExamBankPage(),
     Tab3ToolboxPage(),
-    Tab4WarRoomPage(),
   ];
 
   @override
@@ -58,7 +58,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         duration: const Duration(seconds: 6),
         action: SnackBarAction(
           label: '查看',
-          onPressed: () => setState(() => _index = _warRoomIndex),
+          onPressed: () => unawaited(showUpdateDialog(context)),
         ),
       ),
     );
@@ -78,14 +78,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             label: '知识点',
           ),
           NavigationDestination(
+            icon: Icon(Icons.quiz_outlined),
+            selectedIcon: Icon(Icons.quiz),
+            label: '真题',
+          ),
+          NavigationDestination(
             icon: Icon(Icons.handyman_outlined),
             selectedIcon: Icon(Icons.handyman),
             label: '工具箱',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.timer_outlined),
-            selectedIcon: Icon(Icons.timer),
-            label: '作战室',
           ),
         ],
       ),

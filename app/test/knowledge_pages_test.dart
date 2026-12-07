@@ -1,12 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:one_page_politics/pages/exam/exam_question_page.dart';
+import 'package:one_page_politics/pages/knowledge/knowledge_detail_page.dart';
 import 'package:one_page_politics/pages/knowledge/knowledge_list_page.dart';
+import 'package:one_page_politics/providers/exam_bank_provider.dart';
 import 'package:one_page_politics/providers/knowledge_provider.dart';
+import 'package:one_page_politics/services/exam_bank_seed_service.dart';
 import 'package:one_page_politics/services/knowledge_point_parser.dart';
 import 'package:one_page_politics/services/knowledge_seed_service.dart';
 import 'package:one_page_politics/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 
+import 'support/exam_fixtures.dart';
 import 'support/knowledge_fixtures.dart';
 
 void main() {
@@ -15,6 +20,7 @@ void main() {
   late MemoryKnowledgeStorage storage;
   late MemoryKnowledgeProgressStorage progressStorage;
   late KnowledgeProvider provider;
+  late ExamBankProvider examBank;
 
   setUp(() async {
     storage = MemoryKnowledgeStorage();
@@ -26,11 +32,31 @@ void main() {
       seedService: KnowledgeSeedService.none(),
     );
     await provider.load();
+    examBank = ExamBankProvider(
+      seedService: ExamBankSeedService(
+        loadAsset: (key) async {
+          if (key == ExamBankSeedService.indexKey) {
+            return '# 题库索引\n\n- 2025.md\n';
+          }
+          if (key == '${ExamBankSeedService.assetDirectory}2025.md') {
+            return examFile(
+              blocks: [examBlock(metadata: '`单选` · `马原` · `知识点 001`')],
+            );
+          }
+          throw StateError('缺少 asset：$key');
+        },
+      ),
+      progressStorage: MemoryExamProgressStorage(),
+    );
+    await examBank.load();
   });
 
   Widget app(Widget home, {Brightness brightness = Brightness.light}) {
-    return ChangeNotifierProvider<KnowledgeProvider>.value(
-      value: provider,
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider<KnowledgeProvider>.value(value: provider),
+        ChangeNotifierProvider<ExamBankProvider>.value(value: examBank),
+      ],
       child: MaterialApp(theme: buildAppTheme(brightness), home: home),
     );
   }
@@ -575,6 +601,27 @@ void main() {
     final target = find.byKey(const ValueKey('knowledgeSubPoint-001.1'));
     expect(target, findsOneWidget);
     expect(tester.getTopLeft(target).dy, inInclusiveRange(0, 599));
+  });
+
+  testWidgets('知识点详情显示相关真题并可跳到题目与知识点', (tester) async {
+    await provider.importMarkdown(
+      fileName: 'review.md',
+      text: sampleReviewMarkdown,
+    );
+    final point = provider.pointById('001')!;
+
+    await tester.pumpWidget(app(KnowledgeDetailPage(point: point)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('相关真题'), findsOneWidget);
+    await tester.tap(find.text('2025-07 · 马原 · 单选'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExamQuestionPage), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('examKnowledgeChip-001')));
+    await tester.pumpAndSettle();
+    expect(find.byType(KnowledgeDetailPage), findsOneWidget);
+    expect(find.text('知识点 001'), findsOneWidget);
   });
 }
 

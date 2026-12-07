@@ -12,6 +12,7 @@ import '../../services/knowledge_point_exporter.dart';
 import '../../services/knowledge_point_parser.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/knowledge_progress_banner.dart';
+import '../settings_page.dart';
 import 'knowledge_detail_page.dart';
 
 typedef KnowledgeFilesPicker = Future<List<KnowledgeSourceFile>?> Function();
@@ -43,6 +44,14 @@ class KnowledgeListPage extends StatelessWidget {
             tooltip: '导出知识点',
             onPressed: () => _export(context),
             icon: const Icon(Icons.file_download_outlined),
+          ),
+          IconButton(
+            key: const Key('knowledgeSettingsButton'),
+            tooltip: '设置',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
+            ),
+            icon: const Icon(Icons.settings_outlined),
           ),
         ],
       ),
