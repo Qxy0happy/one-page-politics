@@ -11,7 +11,7 @@
 ## Project Overview
 
 - 单模块 Flutter Android 应用：Dart 包 `one_page_politics`，applicationId `com.qxyhappy.one_page_politics`，应用名「一页纸」。
-- 面向澄潇宇考研政治：一页纸（内置 549 条考点）、反射场（四类微训练）、工具箱、作战室（计时/真题/导入导出/更新）。
+- 面向澄潇宇考研政治：一页纸（内置 549 条考点）、反射场（四类微训练）、工具箱、作战室（计时/真题/导入导出/更新）、知识点（运行时导入的独立内容库）。
 - 本地优先：条目、进度、真题与音频缓存都在本机；默认系统 TTS 离线；可选 DeepSeek 云语音；应用内更新读取 GitHub Releases 的 `update.json`。
 - 仅 Android，API 24+；正式发布只构建 `arm64-v8a`，走侧载，不做 AAB、商店、iOS 或桌面端。
 - 当前版本 `1.2.3+6`。改版本时必须同时递增 versionName 与 build number，例如 `1.2.3+6` → `1.2.4+7`。
@@ -20,13 +20,13 @@
 
 分层（layer-first）：`pages/` → `providers/`（`ChangeNotifier`）→ `services/` → `models/`；`widgets/`、`theme/` 复用；`data/` 放静态工具箱内容。
 
-**启动**：`app/lib/main.dart` 是组合根：`SharedPreferences` → `StorageService` → `StudyProvider.load()` / `WarRoomProvider.load()` / `UpdateProvider.load()` → `ThemeController` → `MultiProvider` → `MaterialApp(home: HomeShell)`。没有路由包；四个 Tab 用 `IndexedStack + NavigationBar`，二级页面用 `Navigator.push(MaterialPageRoute(...))`。
+**启动**：`app/lib/main.dart` 是组合根：`SharedPreferences` → `StorageService` → `StudyProvider.load()` / `WarRoomProvider.load()` / `KnowledgeProvider.load()` / `UpdateProvider.load()` → `ThemeController` → `MultiProvider` → `MaterialApp(home: HomeShell)`。知识点库在 `runApp` 前加载。没有路由包；五个 Tab 用 `IndexedStack + NavigationBar`（作战室仍为索引 3，知识点为 Tab 5），二级页面用 `Navigator.push(MaterialPageRoute(...))`。
 
 **状态与依赖**：`provider` + `context.watch/read`。服务由构造函数注入；平台边界是抽象接口（`TtsEngine`、`UpdateGateway`、`TtsAudioStore`、`TtsHttpTransport`），测试用 fake 实现。TTS 播放状态在 `TtsSheet` 内创建 `TtsService`，不放进全局 Provider。
 
 **内容链路**：`app/assets/default_sheet.md` → `MdParserService` → `KnowledgeItem` → `StudyProvider.filteredItems` → `ItemCard`。解析语法：`# 科目`、`## 章节`、`- [配对] A == B`、`- [对比] A <> B`、`- [对]/[错] ...`；扩展字段 `口诀:|解析:|墓碑词:|备注:|id:`；后缀 `#二轮`、`#配对`；id 缺省时按 `subject|cardType|normalized prompt` 做 FNV-1a，重复 id 报错。
 
-**持久化**：`StorageService` 在应用文档目录写 `knowledge_items.json`、`exam_records.json`，外层 `{schemaVersion: 1, ...}`；写入走 `.tmp` → 旧文件改 `.bak` → 重命名；坏文件隔离为 `.corrupt-<epochMs>`。`SharedPreferences` 存路径、seed 版本、计时器、遍数、主题、TTS 设置与更新缓存。DeepSeek API Key 明文存本机，禁止导出或写日志。
+**持久化**：`StorageService` 在应用文档目录写 `knowledge_items.json`、`exam_records.json`，外层 `{schemaVersion: 1, ...}`；写入走 `.tmp` → 旧文件改 `.bak` → 重命名；坏文件隔离为 `.corrupt-<epochMs>`。知识点使用独立的 `knowledge_points.json` 与 `knowledge_point_progress.json`，由 `services/json_file_store.dart` 复用同一套原子写入与备份恢复；549 条目文件不受知识点导入、导出或进度影响。`SharedPreferences` 存路径、seed 版本、计时器、遍数、主题、TTS 设置与更新缓存。DeepSeek API Key 明文存本机，禁止导出或写日志。
 
 **TTS**：`TtsSettings` → `createTtsService` 选择 `SystemTtsEngine`（flutter_tts）或 `DeepSeekTtsEngine`（HTTPS WAV，缓存键 `v2|voice|text`）。`TtsService` 用 generation 计数作废旧任务，60 秒看门狗，连续 3 次失败进入降级并停止。原生通道 `one_page_politics/tts_audio` 负责 AAC/M4A 编码（失败回退 WAV）与 `MediaPlayer` 播放。
 
@@ -36,14 +36,16 @@
 
 **导入导出**：`file_picker` + `MdExporter` / `MergeService`；导出带显式 `id:`，重新导入按 id 更新而不是重复新增。
 
+**知识点**：运行时从本机 Markdown 导入（不进 assets），`KnowledgePointParser` → `KnowledgeProvider` → `pages/knowledge/`；模型与 549 条目完全分离，ID 为原稿 `NNN` / `NNN.M`。空库首次导入必须同时覆盖马原/史纲/其他三个科目，之后按科目增量重导入并保留已读、标星与复习次数；进度写入失败在列表与详情显示行内提示。
+
 ## Key Directories
 
 | Path | Purpose |
 |---|---|
-| `app/lib/pages/` | 四个 Tab；`pages/reflex/` 为四类训练页 |
-| `app/lib/providers/` | `StudyProvider`、`WarRoomProvider`、`UpdateProvider`、`ThemeController` |
-| `app/lib/services/` | Markdown 解析、存储、合并/迁移/导出、TTS、更新、计时器、反射队列、计算题生成 |
-| `app/lib/models/` | `KnowledgeItem`、`SheetPath`、`ExamRecord`、`UpdateManifest`、工具箱模型 |
+| `app/lib/pages/` | 五个 Tab；`pages/reflex/` 为四类训练页，`pages/knowledge/` 为知识点列表与详情 |
+| `app/lib/providers/` | `StudyProvider`、`WarRoomProvider`、`KnowledgeProvider`、`UpdateProvider`、`ThemeController` |
+| `app/lib/services/` | Markdown 解析、JSON 存储、合并/迁移/导出、知识点解析/导出、TTS、更新、计时器、反射队列、计算题生成 |
+| `app/lib/models/` | `KnowledgeItem`、`KnowledgePoint` / `KnowledgeProgress`、`SheetPath`、`ExamRecord`、`UpdateManifest`、工具箱模型 |
 | `app/lib/widgets/` | 条目卡、路径树、TTS 面板、编辑面板、折线图、更新对话框 |
 | `app/lib/theme/` | `AppColors` 与 `buildAppTheme(Brightness)` |
 | `app/lib/data/` | 静态工具箱内容 |
@@ -120,6 +122,13 @@ adb install -r app/build/app/outputs/flutter-apk/app-release.apk
 | `app/lib/services/md_parser_service.dart` | Markdown 语法、校验、确定性 id |
 | `app/lib/services/storage_service.dart` | 文档目录 JSON、备份/隔离、prefs 键 |
 | `app/lib/models/knowledge_item.dart` | 核心实体、枚举与 JSON |
+| `app/lib/models/knowledge_point.dart` / `knowledge_progress.dart` | 知识点、子知识点、科目、颜色与独立进度模型 |
+| `app/lib/services/knowledge_point_parser.dart` | 知识点审阅稿语法、锚点、颜色与文件行号错误 |
+| `app/lib/services/json_file_store.dart` | 知识点 JSON 的原子写入、备份恢复与损坏隔离 |
+| `app/lib/services/knowledge_point_storage.dart` / `knowledge_progress_storage.dart` | `knowledge_points.json` 与 `knowledge_point_progress.json` |
+| `app/lib/services/knowledge_point_exporter.dart` | 知识点库导出为可重新导入的 Markdown |
+| `app/lib/providers/knowledge_provider.dart` | 知识点库、筛选、搜索、导入预览与进度状态 |
+| `app/lib/pages/knowledge/` | 知识点列表、详情、导入/导出与进度反馈 |
 | `app/lib/pages/tab1_sheet_page.dart` + `app/lib/widgets/item_card.dart` | 主学习界面 |
 | `app/lib/services/tts_service.dart` | 播放状态机、暂停、降级与看门狗 |
 | `app/lib/services/tts_engine.dart` / `deepseek_tts_engine.dart` / `tts_audio_store.dart` | 系统/云 TTS 与原生音频通道 |
@@ -153,7 +162,7 @@ adb install -r app/build/app/outputs/flutter-apk/app-release.apk
 
 ## Testing & QA
 
-- 框架：仅 `flutter_test`；现有 19 个测试文件，单元测试为主，5 个 widget 测试。没有 `integration_test/`、golden、mockito、`dart_test.yaml` 或覆盖率门槛。
+- 框架：仅 `flutter_test`；现有 26 个测试文件，单元测试为主，23 个 widget 测试。没有 `integration_test/`、golden、mockito、`dart_test.yaml` 或覆盖率门槛。
 - 目录：测试名与被测模块对应（`md_parser_test.dart`、`tts_service_test.dart`、`update_provider_test.dart` 等）；共享 fixture 放 `app/test/support/`。
 - 常用模式：
   - `SharedPreferences.setMockInitialValues({...})` 后 `await SharedPreferences.getInstance()`。

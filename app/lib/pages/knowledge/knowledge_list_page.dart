@@ -11,6 +11,7 @@ import '../../providers/knowledge_provider.dart';
 import '../../services/knowledge_point_exporter.dart';
 import '../../services/knowledge_point_parser.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/knowledge_progress_banner.dart';
 import 'knowledge_detail_page.dart';
 
 typedef KnowledgeFilesPicker = Future<List<KnowledgeSourceFile>?> Function();
@@ -67,6 +68,11 @@ class KnowledgeListPage extends StatelessWidget {
               _SearchPanel(provider: provider),
               _StatusFilterBar(provider: provider),
               _FilterBar(provider: provider),
+              if (provider.progressError != null)
+                KnowledgeProgressErrorBanner(
+                  key: const Key('knowledgeProgressError'),
+                  message: provider.progressError!,
+                ),
               Expanded(child: _ResultList(provider: provider)),
             ],
           );
@@ -464,11 +470,7 @@ class _StatusFilterBar extends StatelessWidget {
             if (filter.index > 0) const SizedBox(width: 8),
             ChoiceChip(
               key: Key('knowledgeFilter-${filter.name}'),
-              label: Text(
-                filter == KnowledgeFilter.all
-                    ? filter.label
-                    : '${filter.label} ${counts[filter]}',
-              ),
+              label: Text('${filter.label} ${counts[filter]}'),
               selected: provider.filter == filter,
               onSelected: (_) => provider.setFilter(filter),
             ),

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../models/knowledge_point.dart';
 import '../../providers/knowledge_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/knowledge_progress_banner.dart';
 
 class KnowledgeDetailPage extends StatefulWidget {
   const KnowledgeDetailPage({
@@ -77,6 +78,11 @@ class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (provider.progressError != null)
+              KnowledgeProgressErrorBanner(
+                key: const Key('knowledgeDetailProgressError'),
+                message: provider.progressError!,
+              ),
             Text(
               point.displayTitle,
               style: theme.textTheme.headlineSmall?.copyWith(

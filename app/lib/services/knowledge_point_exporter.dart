@@ -6,12 +6,7 @@ import '../models/knowledge_point.dart';
 class KnowledgePointExporter {
   String export(List<KnowledgePoint> points) {
     if (points.isEmpty) return '';
-    final sorted = [...points]
-      ..sort((a, b) {
-        final bySubject = a.subject.index.compareTo(b.subject.index);
-        if (bySubject != 0) return bySubject;
-        return a.id.compareTo(b.id);
-      });
+    final sorted = [...points]..sort(KnowledgePoint.compareBySubjectAndId);
 
     final buffer = StringBuffer();
     var index = 0;
@@ -56,7 +51,7 @@ class KnowledgePointExporter {
       ..writeln('## ${point.id} · ${point.title}')
       ..writeln()
       ..writeln(
-        '`${point.subject.label}` · 原稿 ${_page(point)} · '
+        '`${point.subject.label}` · 原稿 ${point.pageLabel} · '
         '子知识点 ${point.subPoints.length}',
       )
       ..writeln();
@@ -112,13 +107,5 @@ class KnowledgePointExporter {
     final color = span.color;
     if (color == null) return span.text;
     return '<${color.name}>${span.text}</${color.name}>';
-  }
-
-  String _page(KnowledgePoint point) {
-    final start = point.pageStart;
-    if (start == null) return '页码未知';
-    final end = point.pageEnd;
-    if (end == null || end == start) return 'p.$start';
-    return 'p.$start–$end';
   }
 }

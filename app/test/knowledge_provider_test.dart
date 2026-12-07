@@ -54,11 +54,11 @@ void main() {
     );
 
     expect(first.errors, isEmpty);
-    expect(first.added, 2);
+    expect(first.added, 3);
     expect(first.updated, 0);
-    expect(provider.points.map((point) => point.id), ['001', '037']);
+    expect(provider.points.map((point) => point.id), ['001', '037', '095']);
     final saved = await storage.load();
-    expect(saved!.map((point) => point.id), ['001', '037']);
+    expect(saved!.map((point) => point.id), ['001', '037', '095']);
 
     final again = await provider.importMarkdown(
       fileName: 'review.md',
@@ -66,8 +66,8 @@ void main() {
     );
 
     expect(again.added, 0);
-    expect(again.updated, 2);
-    expect(provider.points, hasLength(2));
+    expect(again.updated, 3);
+    expect(provider.points, hasLength(3));
   });
 
   test('解析失败时不写入任何知识点，错误带文件与行号', () async {
@@ -102,13 +102,13 @@ void main() {
 
     expect(provider.subjectCounts[KnowledgeSubject.mayuan], 1);
     expect(provider.subjectCounts[KnowledgeSubject.shigang], 1);
-    expect(provider.subjectCounts[KnowledgeSubject.qita], isNull);
+    expect(provider.subjectCounts[KnowledgeSubject.qita], 1);
 
     provider.setSubjectFilter(KnowledgeSubject.shigang);
     expect(provider.filteredPoints.single.id, '037');
 
     provider.setSubjectFilter(null);
-    expect(provider.filteredPoints, hasLength(2));
+    expect(provider.filteredPoints, hasLength(3));
   });
 
   test('一次导入多份文件按科目合并，计数由数据计算', () async {
@@ -136,6 +136,43 @@ void main() {
       KnowledgeSubject.shigang: 1,
       KnowledgeSubject.qita: 1,
     });
+  });
+
+  test('空库首次导入必须覆盖全部科目，缺少时不写入', () async {
+    await provider.load();
+
+    final result = await provider.importMarkdown(
+      fileName: '马原.md',
+      text: multiMayuanMarkdown,
+    );
+
+    expect(result.isValid, isFalse);
+    expect(result.added, 0);
+    final message = result.errors.single.message;
+    expect(message, contains('首次导入'));
+    expect(message, contains('史纲'));
+    expect(message, contains('其他'));
+    expect(provider.points, isEmpty);
+    expect(await storage.load(), isNull);
+  });
+
+  test('空库首次导入覆盖三个科目成功，非空库允许单科目重导入', () async {
+    await provider.load();
+    final first = await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+    expect(first.isValid, isTrue);
+    expect(first.added, 4);
+
+    final again = await provider.importMarkdown(
+      fileName: '马原.md',
+      text: updatedMayuanOneMarkdown,
+    );
+    expect(again.isValid, isTrue);
+    expect(again.updated, 1);
+    expect(again.missing, 1);
   });
 
   test('多文件库重启后恢复，同 ID 再导入更新而不重复', () async {
@@ -251,6 +288,7 @@ void main() {
     await provider.importFiles(const [
       KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
       KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
     ]);
 
     provider.setSubjectFilter(KnowledgeSubject.shigang);
@@ -322,6 +360,29 @@ void main() {
     );
     await again.load();
     expect(again.isStarred('001'), isFalse);
+  });
+
+  test('进度保存失败被捕获并暴露错误，不产生未处理异常', () async {
+    final failing = KnowledgeProvider(
+      storage: storage,
+      parser: KnowledgePointParser(),
+      progressStorage: FailingKnowledgeProgressStorage(),
+    );
+    await failing.load();
+    await failing.importMarkdown(
+      fileName: 'review.md',
+      text: sampleReviewMarkdown,
+    );
+
+    await failing.markRead('001');
+
+    expect(failing.progressError, contains('进度保存失败'));
+    expect(failing.progressError, contains('磁盘已满'));
+
+    await failing.toggleStar('001');
+
+    expect(failing.progressError, contains('进度保存失败'));
+    expect(failing.isStarred('001'), isTrue);
   });
 
   test('全部/未读/标星筛选与计数，可组合科目和搜索', () async {

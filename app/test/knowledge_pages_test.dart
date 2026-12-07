@@ -8,23 +8,6 @@ import 'package:provider/provider.dart';
 
 import 'support/knowledge_fixtures.dart';
 
-/// 001 内容更新但范围缩为 001–001，002 因此缺失。
-const updatedPageMayuanOneMarkdown = '''# 马原 · 知识点 001–001
----
-<a id="kp-001"></a>
-## 001 · 马恩第一个无产阶级政党（修订）
-
-`马原` · 原稿 p.11 · 子知识点 1
-
-<blue>马克思和恩格斯建立的</blue><red>第一个无产阶级政党</red>
-
-### 001.1 · 共产主义者同盟（修订）
-
-修订后的子知识点正文
-
----
-''';
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -68,7 +51,7 @@ void main() {
 
     expect(find.text('001 · 马恩第一个无产阶级政党'), findsOneWidget);
     expect(find.text('037 · 史纲整体脉络'), findsOneWidget);
-    expect(find.text('全部'), findsOneWidget);
+    expect(find.text('全部 3'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('knowledgeSubject-mayuan')));
     await tester.pumpAndSettle();
@@ -199,6 +182,11 @@ void main() {
   });
 
   testWidgets('预览取消时不写入任何知识点', (tester) async {
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: mayuanThreeMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
     await tester.pumpWidget(
       app(
         KnowledgeListPage(
@@ -218,12 +206,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('导入预览'), findsNothing);
-    expect(storage.saved, isNull);
-    expect(provider.points, isEmpty);
+    expect(storage.saved, hasLength(3));
+    expect(provider.points, hasLength(3));
   });
 
   testWidgets('重新导入预览更新与缺失数量，确认后隐藏缺失条目', (tester) async {
-    await provider.importMarkdown(fileName: '马原.md', text: multiMayuanMarkdown);
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+    ]);
     await provider.markRead('002');
     await tester.pumpWidget(
       app(
@@ -231,7 +223,7 @@ void main() {
           pickFiles: () async => const [
             KnowledgeSourceFile(
               fileName: '马原.md',
-              text: updatedPageMayuanOneMarkdown,
+              text: updatedMayuanOneMarkdown,
             ),
           ],
         ),
@@ -252,6 +244,36 @@ void main() {
     expect(find.text('导入完成：新增 0，更新 1，缺失 1'), findsOneWidget);
     expect(find.byKey(const Key('knowledgePoint-002')), findsNothing);
     expect(provider.isRead('002'), isTrue);
+  });
+
+  testWidgets('进度保存失败在列表与详情显示反馈', (tester) async {
+    provider = KnowledgeProvider(
+      storage: storage,
+      parser: KnowledgePointParser(),
+      progressStorage: FailingKnowledgeProgressStorage(),
+    );
+    await provider.load();
+    await provider.importMarkdown(
+      fileName: 'review.md',
+      text: sampleReviewMarkdown,
+    );
+
+    await tester.pumpWidget(app(const KnowledgeListPage()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('knowledgeStar-001')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('knowledgeProgressError')), findsOneWidget);
+    expect(find.textContaining('进度保存失败'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('knowledgePoint-001')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('knowledgeDetailProgressError')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('导出整库为 Markdown 并反馈保存路径', (tester) async {
@@ -323,6 +345,8 @@ void main() {
 
   testWidgets('搜索命中子知识点后打开详情并高亮滚动定位', (tester) async {
     await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
       KnowledgeSourceFile(fileName: '长条目.md', text: longReviewMarkdown),
     ]);
     await tester.pumpWidget(app(const KnowledgeListPage()));
@@ -383,7 +407,8 @@ void main() {
     await tester.pumpWidget(app(const KnowledgeListPage()));
     await tester.pumpAndSettle();
 
-    expect(find.text('未读 2'), findsOneWidget);
+    expect(find.text('全部 3'), findsOneWidget);
+    expect(find.text('未读 3'), findsOneWidget);
     expect(find.text('标星 0'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('knowledgePoint-001')));
@@ -407,7 +432,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('未读 1'), findsOneWidget);
+    expect(find.text('未读 2'), findsOneWidget);
     expect(find.text('标星 1'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('knowledgePoint-001')));
@@ -473,6 +498,7 @@ void main() {
     await tester.pumpWidget(app(const KnowledgeListPage()));
     await tester.pumpAndSettle();
 
+    expect(find.text('全部 4'), findsOneWidget);
     expect(find.text('未读 3'), findsOneWidget);
     expect(find.text('标星 1'), findsOneWidget);
 
@@ -507,7 +533,11 @@ void main() {
   });
 
   testWidgets('筛选状态下编号跳转与子知识点搜索定位仍有效', (tester) async {
-    await provider.importMarkdown(fileName: '长条目.md', text: longReviewMarkdown);
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+      KnowledgeSourceFile(fileName: '长条目.md', text: longReviewMarkdown),
+    ]);
     await provider.markRead('001');
 
     await tester.pumpWidget(app(const KnowledgeListPage()));

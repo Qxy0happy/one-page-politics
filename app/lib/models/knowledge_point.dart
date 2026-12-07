@@ -150,6 +150,13 @@ class KnowledgePoint {
     return 'p.$pageStart–$pageEnd';
   }
 
+  /// 全库展示顺序：先按科目枚举顺序，再按三位编号字典序。
+  static int compareBySubjectAndId(KnowledgePoint a, KnowledgePoint b) {
+    final bySubject = a.subject.index.compareTo(b.subject.index);
+    if (bySubject != 0) return bySubject;
+    return a.id.compareTo(b.id);
+  }
+
   static const Object _unset = Object();
 
   KnowledgePoint copyWith({

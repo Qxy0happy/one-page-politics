@@ -11,35 +11,6 @@ import 'package:one_page_politics/services/knowledge_progress_storage.dart';
 
 import 'support/knowledge_fixtures.dart';
 
-/// 001 内容更新但范围缩为 001–001，002 因此缺失。
-const updatedMayuanOneMarkdown = '''# 马原 · 知识点 001–001
----
-<a id="kp-001"></a>
-## 001 · 马恩第一个无产阶级政党（修订）
-
-`马原` · 原稿 p.11 · 子知识点 1
-
-<blue>马克思和恩格斯建立的</blue><red>第一个无产阶级政党</red>
-
-### 001.1 · 共产主义者同盟（修订）
-
-修订后的子知识点正文
-
----
-''';
-
-const mayuanThreeMarkdown = '''# 马原 · 知识点 003–003
----
-<a id="kp-003"></a>
-## 003 · 新增知识点
-
-`马原` · 原稿 p.13 · 子知识点 0
-
-新增知识点正文
-
----
-''';
-
 /// 与库中 001（马原）发生科目冲突。
 const conflictingShigangMarkdown = '''# 史纲 · 知识点 001–001
 ---
@@ -89,7 +60,7 @@ void main() {
       points.map((point) => point.toJson()).toList();
 
   test('预览给出新增/更新/缺失计数，应用前不写入', () async {
-    await provider.importMarkdown(fileName: '马原.md', text: multiMayuanMarkdown);
+    await seedLibrary();
     final savedBefore = contentOf((await storage.load())!);
 
     final plan = provider.previewImport(const [
@@ -131,7 +102,7 @@ void main() {
   });
 
   test('新增条目按声明范围计算 added', () async {
-    await provider.importMarkdown(fileName: '马原.md', text: multiMayuanMarkdown);
+    await seedLibrary();
 
     final plan = provider.previewImport(const [
       KnowledgeSourceFile(fileName: '马原.md', text: mayuanThreeMarkdown),
@@ -144,11 +115,17 @@ void main() {
     final result = await provider.applyImport(plan);
 
     expect(result.added, 1);
-    expect(provider.points.map((point) => point.id), ['001', '002', '003']);
+    expect(provider.points.map((point) => point.id), [
+      '001',
+      '002',
+      '003',
+      '037',
+      '095',
+    ]);
   });
 
   test('内容更新保留已读、标星与复习次数', () async {
-    await provider.importMarkdown(fileName: '马原.md', text: multiMayuanMarkdown);
+    await seedLibrary();
     await provider.markRead('001');
     await provider.markRead('001');
     await provider.toggleStar('001');
@@ -168,7 +145,7 @@ void main() {
   });
 
   test('缺失条目隐藏但进度保留，同 ID 重新出现时恢复', () async {
-    await provider.importMarkdown(fileName: '马原.md', text: multiMayuanMarkdown);
+    await seedLibrary();
     await provider.markRead('002');
     await provider.toggleStar('002');
 
@@ -178,7 +155,7 @@ void main() {
     );
 
     expect(provider.pointById('002'), isNull);
-    expect(provider.points.map((point) => point.id), ['001']);
+    expect(provider.points.map((point) => point.id), ['001', '037', '095']);
     expect(provider.isRead('002'), isTrue);
     expect(provider.isStarred('002'), isTrue);
     expect(provider.progressFor('002').reviewCount, 1);
@@ -227,7 +204,7 @@ void main() {
   });
 
   test('科目编号冲突使整批导入失败且不写入', () async {
-    await provider.importMarkdown(fileName: '马原.md', text: multiMayuanMarkdown);
+    await seedLibrary();
     final savedBefore = contentOf((await storage.load())!);
 
     final plan = provider.previewImport(const [
@@ -332,6 +309,8 @@ void main() {
             '# 马原 · 知识点 003–003\n---\n<a id="kp-003"></a>\n'
             '## 003 · 三\n\n`马原` · 原稿 p.3 · 子知识点 0\n\n正文三\n---\n',
       ),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
     ]);
 
     final markdown = KnowledgePointExporter().export(provider.points);

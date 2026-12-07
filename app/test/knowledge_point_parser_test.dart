@@ -183,6 +183,57 @@ void main() {
     expect(count.errors.single.message, contains('子知识点数量'));
   });
 
+  test('子知识点跨页重复同一标题视为续页，不新增子条目', () {
+    final result = parser.parse('''# 马原 · 知识点 001–001
+---
+<a id="kp-001"></a>
+## 001 · 标题
+
+`马原` · 原稿 p.1–2 · 子知识点 1
+
+引言
+
+### 001.1 · 跨页小节
+
+第一页正文
+
+### 001.1 · 跨页小节
+
+第二页正文
+
+---
+''', fileName: 'page-break.md');
+
+    expect(result.errors, isEmpty);
+    final subPoints = result.points.single.subPoints;
+    expect(subPoints, hasLength(1));
+    expect(subPoints.single.id, '001.1');
+    expect(subPoints.single.title, '跨页小节');
+    expect(subPoints.single.body.map((paragraph) => paragraph.plainText), [
+      '第一页正文',
+      '第二页正文',
+    ]);
+  });
+
+  test('子知识点标题为空时按文件与行号拒绝，不自动补全', () {
+    final result = parser.parse('''# 马原 · 知识点 001–001
+---
+<a id="kp-001"></a>
+## 001 · 标题
+`马原` · 原稿 p.1 · 子知识点 1
+### 001.1
+正文
+---
+''', fileName: 'empty-sub.md');
+
+    expect(result.points, isEmpty);
+    final error = result.errors.firstWhere(
+      (error) => error.message.contains('标题为空'),
+    );
+    expect(error.line, 6);
+    expect(error.message, contains('001.1'));
+  });
+
   test('重复 ID、重复锚点与未知标题被拒绝', () {
     final duplicate = parser.parse('''# 马原 · 知识点 001–001
 ---

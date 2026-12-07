@@ -89,6 +89,7 @@ class KnowledgeProvider extends ChangeNotifier {
   String _query = '';
   bool _loading = true;
   String? _error;
+  String? _progressError;
   Future<void>? _progressWrite;
 
   List<KnowledgePoint> get points => _points;
@@ -97,6 +98,9 @@ class KnowledgeProvider extends ChangeNotifier {
   String get query => _query;
   bool get loading => _loading;
   String? get error => _error;
+
+  /// 最近一次进度写入失败的信息；下一次写入成功后清空。
+  String? get progressError => _progressError;
   int get totalCount => _points.length;
   int get totalSubPointCount =>
       _points.fold(0, (sum, point) => sum + point.subPoints.length);
@@ -198,6 +202,7 @@ class KnowledgeProvider extends ChangeNotifier {
   Future<void> load() async {
     _loading = true;
     _error = null;
+    _progressError = null;
     notifyListeners();
     try {
       final saved = await storage.load();
@@ -237,7 +242,7 @@ class KnowledgeProvider extends ChangeNotifier {
     return _persistProgress();
   }
 
-  /// 串行写入完整进度快照，避免快速连续操作互相覆盖。
+  /// 串行写入完整进度快照，避免快速连续操作互相覆盖；失败只暴露错误，不抛出。
   Future<void> _persistProgress() {
     final snapshot = Map<String, KnowledgeProgress>.unmodifiable(_progress);
     final previous = _progressWrite;
@@ -245,7 +250,18 @@ class KnowledgeProvider extends ChangeNotifier {
         (previous == null
                 ? Future<void>.value()
                 : previous.catchError((Object _) {}))
-            .then((_) => progressStorage.save(snapshot));
+            .then((_) => progressStorage.save(snapshot))
+            .then<void>(
+              (_) {
+                if (_progressError == null) return;
+                _progressError = null;
+                notifyListeners();
+              },
+              onError: (Object error) {
+                _progressError = '进度保存失败：$error';
+                notifyListeners();
+              },
+            );
     _progressWrite = write;
     return write;
   }
@@ -290,6 +306,34 @@ class KnowledgeProvider extends ChangeNotifier {
         missingIds: const [],
         errors: parsed.errors,
       );
+    }
+
+    // 空库的首次导入必须是完整知识点库；非空库仍允许按科目增量重导入。
+    if (_points.isEmpty) {
+      final present = {for (final point in parsed.points) point.subject};
+      final missing = [
+        for (final subject in KnowledgeSubject.values)
+          if (!present.contains(subject)) subject,
+      ];
+      if (missing.isNotEmpty) {
+        final origin = parsed.pointOrigins[parsed.points.first.id];
+        return KnowledgeImportPlan(
+          points: const [],
+          envelopes: parsed.envelopes,
+          addedIds: const [],
+          updatedIds: const [],
+          missingIds: const [],
+          errors: [
+            KnowledgeParseError(
+              fileName: origin?.fileName ?? files.first.fileName,
+              line: origin?.line ?? 1,
+              message:
+                  '首次导入必须覆盖全部科目：缺少 '
+                  '${missing.map((subject) => subject.label).join('、')}',
+            ),
+          ],
+        );
+      }
     }
 
     final existingById = {for (final point in _points) point.id: point};
@@ -433,12 +477,7 @@ class KnowledgeProvider extends ChangeNotifier {
   }
 
   static List<KnowledgePoint> _sorted(Iterable<KnowledgePoint> points) {
-    final sorted = points.toList()
-      ..sort((a, b) {
-        final bySubject = a.subject.index.compareTo(b.subject.index);
-        if (bySubject != 0) return bySubject;
-        return a.id.compareTo(b.id);
-      });
+    final sorted = points.toList()..sort(KnowledgePoint.compareBySubjectAndId);
     return List.unmodifiable(sorted);
   }
 }

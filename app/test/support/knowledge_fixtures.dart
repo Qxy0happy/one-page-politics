@@ -97,6 +97,45 @@ const sampleReviewMarkdown = '''# 马原 · 知识点 001–001
 > [图] 史纲整体脉络
 
 ---
+# 其他 · 知识点 095–095
+---
+<a id="kp-095"></a>
+## 095 · 其他条目
+
+`其他` · 原稿 页码未知 · 子知识点 0
+
+其他条目正文
+
+---
+''';
+
+/// 001 内容更新但范围缩为 001–001，002 因此缺失。
+const updatedMayuanOneMarkdown = '''# 马原 · 知识点 001–001
+---
+<a id="kp-001"></a>
+## 001 · 马恩第一个无产阶级政党（修订）
+
+`马原` · 原稿 p.11 · 子知识点 1
+
+<blue>马克思和恩格斯建立的</blue><red>第一个无产阶级政党</red>
+
+### 001.1 · 共产主义者同盟（修订）
+
+修订后的子知识点正文
+
+---
+''';
+
+const mayuanThreeMarkdown = '''# 马原 · 知识点 003–003
+---
+<a id="kp-003"></a>
+## 003 · 新增知识点
+
+`马原` · 原稿 p.13 · 子知识点 0
+
+新增知识点正文
+
+---
 ''';
 
 const brokenReviewMarkdown = '''# 马原 · 知识点 001–001
@@ -249,4 +288,21 @@ class MemoryKnowledgeProgressStorage extends KnowledgeProgressStorage {
   Future<void> clear() async {
     saved = null;
   }
+}
+
+/// 进度写入必定失败，用于验证保存错误被 Provider 捕获并暴露。
+class FailingKnowledgeProgressStorage extends KnowledgeProgressStorage {
+  FailingKnowledgeProgressStorage()
+    : super(directory: () async => Directory.systemTemp);
+
+  @override
+  Future<Map<String, KnowledgeProgress>> load() async => const {};
+
+  @override
+  Future<void> save(Map<String, KnowledgeProgress> progress) async {
+    throw StateError('磁盘已满');
+  }
+
+  @override
+  Future<void> clear() async {}
 }

@@ -59,6 +59,7 @@ class KnowledgePointParser {
   static final _entryHeading = RegExp(r'^## (\d{3}) · (.+)$');
   static final _emptyEntryHeading = RegExp(r'^## (\d{3}) ·\s*$');
   static final _subHeading = RegExp(r'^### (\d{3})\.(\d+)(?: · (.*))?$');
+  static final _emptySubHeading = RegExp(r'^### (\d{3})\.(\d+)(?: ·\s*)?$');
   static final _fileHeading = RegExp(r'^# (\S+) · 知识点 (\d{3})–(\d{3})$');
   static final _metadata = RegExp(
     r'^`([^`]+)` · 原稿 (?:p\.(\d+)(?:–(\d+))?|(页码未知)) · 子知识点 (\d+)$',
@@ -368,6 +369,16 @@ class KnowledgePointParser {
         continue;
       }
 
+      final emptySubHeading = _emptySubHeading.firstMatch(line);
+      if (emptySubHeading != null) {
+        flushParagraph();
+        fail(
+          lineNumber,
+          '标题为空：### ${emptySubHeading.group(1)}.${emptySubHeading.group(2)}',
+        );
+        continue;
+      }
+
       final sub = _subHeading.firstMatch(line);
       if (sub != null) {
         flushParagraph();
@@ -382,6 +393,15 @@ class KnowledgePointParser {
         }
         final owner = sub.group(1)!;
         final number = int.parse(sub.group(2)!);
+        final title = sub.group(3) ?? '';
+        final currentSub = entry.currentSub;
+        // 原稿按页拆分 PDF 时会在后页重复上一子知识点的标题；那是续页，
+        // 不是新子条目，后续段落继续写入当前子知识点。
+        if (currentSub != null &&
+            currentSub.id == '$owner.$number' &&
+            currentSub.title == title) {
+          continue;
+        }
         final expected = entry.subBuilders.length + 1;
         if (owner != entry.id) {
           fail(lineNumber, '子知识点 $owner.$number 不属于词条 ${entry.id}');
@@ -393,10 +413,7 @@ class KnowledgePointParser {
             '实际 $owner.$number',
           );
         }
-        final builder = _SubBuilder(
-          id: '$owner.$number',
-          title: sub.group(3) ?? '',
-        );
+        final builder = _SubBuilder(id: '$owner.$number', title: title);
         entry.subBuilders.add(builder);
         entry.currentSub = builder;
         continue;
