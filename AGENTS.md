@@ -14,7 +14,7 @@
 - 面向澄潇宇考研政治：一页纸（内置 549 条考点）、反射场（四类微训练）、工具箱、作战室（计时/真题/导入导出/更新）、知识点（运行时导入的独立内容库）。
 - 本地优先：条目、进度、真题与音频缓存都在本机；默认系统 TTS 离线；可选 DeepSeek 云语音；应用内更新读取 GitHub Releases 的 `update.json`。
 - 仅 Android，API 24+；正式发布只构建 `arm64-v8a`，走侧载，不做 AAB、商店、iOS 或桌面端。
-- 当前版本 `1.2.3+6`。改版本时必须同时递增 versionName 与 build number，例如 `1.2.3+6` → `1.2.4+7`。
+- 当前版本 `1.2.4+7`。改版本时必须同时递增 versionName 与 build number，例如 `1.2.4+7` → `1.2.5+8`。
 
 ## Architecture & Data Flow
 

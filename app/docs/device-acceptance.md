@@ -244,3 +244,63 @@ python3 -m http.server 8000 --bind 0.0.0.0
 - 根因：DeepSeek 边合成边返回，流式 WAV 的长度字段是占位值 `0xFFFFFFFF`；`WavPcmParser` 因声明长度超过文件而放弃解析，退回保存原始 WAV，`MediaPlayer` 无法准备播放。
 - 修复：解析 `data` 块时按实际剩余字节截断；回退 WAV 重写 RIFF 与 `data` 长度；缓存键前缀由 `v1` 升为 `v2`，避免复用旧文件。
 - 验证：修复后试听与整队朗读正常，日志使用 `c2.android.aac.decoder`（AAC/M4A 路径），无 `MediaPlayer` 错误，队列由 `1 / 549` 前进到 `2 / 549`；`tools/check.sh` 全量通过（125 个测试、release 构建与 APK 断言），549 条内容保留。
+
+## 知识点库迁移验收（2026-12-07，Android 模拟器）
+
+本节对应知识点迁移 ticket 05，运行在 Android 模拟器 `sdk_gphone64_x86_64`（AVD `medium_phone`，Android 16 / SDK 36，1080×2400 / 420 dpi），**不是真机**；模拟器无音频输出，听感结论不适用。检查项与操作步骤来自 `.scratch/knowledge-points-migration/issues/05-migration-acceptance-release.md` 与本地操作手册。
+
+### 环境与产物
+
+| 字段 | 值 |
+|---|---|
+| 设备 | `emulator-5554`，`sdk_gphone64_x86_64`，Android 16（SDK 36），1080×2400 / 420 dpi |
+| 应用 | `com.qxyhappy.one_page_politics` 1.2.4（versionCode 7） |
+| 门禁 | `TARGET_PLATFORM=android-arm64 tools/check.sh`：`dart format` 无改动、`flutter analyze` 无问题、`flutter test` **210 个全部通过**、release 构建与版本/权限/ABI/签名断言全部通过；写入本记录后按同一命令重跑，结果一致，上表哈希取自重跑产物 |
+| arm64 侧载包 | `~/.cache/one-page-kp-notes/artifacts/one-page-1.2.4-arm64.apk`；19 365 812 字节；仅 `arm64-v8a`；SHA-256 `7fbf22e91bdb95486a3f6e4cc338c65b02e4358ebc79072f423e9b17df0a1fcd` |
+| x86_64 验收包 | `~/.cache/one-page-kp-notes/artifacts/one-page-1.2.4-x64.apk`；20 732 296 字节；仅 `x86_64`；SHA-256 `99b8fa907b76125e0304ee5908820b5ed09f1c0d35b158df1108f7dd3e501c4b` |
+| 签名 | `app/android/key.properties` 不存在，release 回退本机 debug 签名；两个包证书均为 `CN=Android Debug`，SHA-256 `9ee59fcf9f36e0699079ae7ce2d7ce1f94215010db5a3b0373d19bbc41e97e50`，未使用专用 release keystore |
+| 截图 | `~/.cache/one-page-kp-notes/artifacts/`（仓库外；文件名见各检查项） |
+
+构建与安装命令：
+
+```bash
+cd app && flutter build apk --release --target-platform android-x64
+cp build/app/outputs/flutter-apk/app-release.apk <artifacts>/one-page-1.2.4-x64.apk
+cd .. && TARGET_PLATFORM=android-arm64 tools/check.sh
+adb uninstall com.qxyhappy.one_page_politics   # 磁盘仅约 0.8 GB 可用，先卸载旧包
+adb install -r <artifacts>/one-page-1.2.4-x64.apk
+```
+
+导入用三份审阅稿位于本机 `/sdcard/Download/kp/`（`马原.md`、`史纲.md`、`其他.md`），未加入仓库或 assets。
+
+### 检查项与结果
+
+| # | 检查项 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 全新安装后一次导入马原/史纲/其他 | 通过：导入预览 `新增 100 / 更新 0 / 缺失 0`；导入后索引为 `100 / 知识点 / 53 / 子知识点 / 36 / 马原 / 58 / 史纲 / 6 / 其他`，`全部 100`、`未读 100`、`标星 0`，无错误提示 | `24-index.png` |
+| 2 | 颜色渲染 | 通过：001 与 095 正文按原稿显示多色（琥珀/蓝/红），界面无字面 `<red>` 等标签 | `25-detail-001.png`、`09-subpoint-search.png` |
+| 3 | 子知识点 | 通过：095 详情显示 `子知识点 2`，并列出 `095.1`、`095.2` | `09-subpoint-search.png` |
+| 4 | 页码与标题说明（001/037） | 通过：001 为 `p.11`，标题说明「原稿无 ### 标题，取自目录。」；037 为 `p.18`，标题说明「原稿仅有章节标题与图注，标题取自图注。」 | `25-detail-001.png`、`08-detail-037.png` |
+| 5 | 编号跳转 | 通过：`跳转到知识点` 输入 `095` 后直接打开 095 详情 | `09-subpoint-search.png` |
+| 6 | 搜索命中 | 通过：ASCII `1871` 仅命中 `036 · 巴黎公社`，计数 `全部 100 / 未读 97 / 标星 1` 不变 | `26-search-1871.png` |
+| 7 | 子知识点定位 | 通过：中文搜索 `高水平科技` 命中 095.1；打开结果后 095.1 整段高亮并滚动到顶部 | `09-subpoint-search.png` |
+| 8 | 已读与复习次数 | 通过：首次打开 001 显示 `已读` 与 `复习 1 次` | `25-detail-001.png` |
+| 9 | 标星与状态筛选 | 通过：001 标星后图标变为 `取消标星`，列表计数 `全部 100 / 未读 99 / 标星 1` | 语义树输出（`全部 100`、`未读 99`、`标星 1`） |
+| 10 | 强制停止与重启持久化 | 通过：`am force-stop` 后冷启动，索引仍为 100，`未读 97 / 标星 1`，001 仍为已读；再次打开显示 `复习 2 次`（原记录 1 次上追加） | `10-after-restart.png` |
+| 11 | 重新导入单科（马原.md） | 通过：预览 `新增 0 / 更新 36 / 缺失 0`；导入后 `未读 97 / 标星 1` 与 001 标星均保留 | `12-reimport-done.png` |
+| 12 | 导出 | 通过：从知识点页导出，SAF 保存到 `/sdcard/Download/kp/knowledge_points_2026-12-07.md`（86 894 字节）；设备上文件存在 | `13-export-save.png`、`14-export-done.png` |
+| 13 | 导出文件重新导入 | 通过：预览 `新增 0 / 更新 100 / 缺失 0`，说明 ID 与内容往返稳定；导入后计数与标星保留 | `15-picker-exported.png` |
+| 14 | 一页纸回归 | 通过：`549 / 549 条`；搜索 `共产主义` 命中 3 条；条目卡片展开/遮罩正常。现版本 549 条目没有独立详情页，回归项为列表、搜索与卡片展开 | `16-tab1.png`、`18-tab1-search.png` |
+| 15 | 反射场回归 | 通过：四个入口齐全（是非滑卡 55 条、帽子配对 78 条、双胞胎辨析 10 条、政经计算器） | `19-reflex.png` |
+| 16 | 工具箱回归 | 通过：选择题兵法、白名单与反例警示区、墓碑词红黑榜等分区正常渲染 | `20-toolbox.png` |
+| 17 | 作战室回归 | 通过：两个 30:00 计时器、遍数 `+1`、真题 `记一套卷`、导入/导出/恢复内置/清空数据与 MD 规范入口均在；当前 549 条、模糊 0、标星 0、真题 0 套 | `21-warroom.png` |
+| 18 | 应用内更新 | 通过：版本卡 `当前 1.2.4（7）`；手动检查后 SnackBar 显示 `已是最新版本`，未提示远端 v1.2.3 | `22-update-check.png` |
+| 19 | TTS | 部分通过：`tts_default_synth` 为 `null`，但已安装 `com.google.android.tts`；磨耳朵面板显示 `引擎 com.google.android.tts · 语言 zh-CN`，点试听后进入 `试听中…`，`logcat` 加载 `cmn-cn` 语音模型。模拟器无音频输出，**听感未验证** | `23-tts.png`、`logcat` |
+
+补充观察：
+
+- 验收前模拟器曾出现一次 `com.android.systemui` 的 ANR 对话框，点「等待」后恢复；应用进程无崩溃或 ANR，`logcat` 无 `AndroidRuntime`/`FATAL` 记录。
+- 导入/导出与进度文件均只影响知识点库；验收全程未改动 549 条目、真题记录与计时器数据。
+- 构建产物与截图均保存在仓库外的 `~/.cache/one-page-kp-notes/artifacts/`，`.scratch/` 保持未跟踪，未新增课程源文件或生成物。
+
+结论：知识点库迁移在模拟器上按 ticket 05 清单通过；arm64 侧载包通过全量门禁（210 个测试）且仅含 `arm64-v8a`，x86_64 验收包完成设备侧验收。TTS 仅验证到引擎与试听启动，听感待真机；正式发布仍需在真机确认安装器、音频与专用 release 签名覆盖安装。
