@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:one_page_politics/models/knowledge_item.dart';
+import 'package:one_page_politics/models/tts_entry.dart';
 import 'package:one_page_politics/services/tts_service.dart';
 import 'package:one_page_politics/services/tts_settings.dart';
 import 'package:one_page_politics/widgets/tts_sheet.dart';
@@ -49,29 +49,12 @@ class BlockingTtsEngine extends WidgetTtsEngine {
   Future<bool> speak(String text) => _gate.future;
 }
 
-KnowledgeItem makeItem(String prompt) => KnowledgeItem(
-  id: prompt,
-  subject: Subject.mayuan,
-  chapter: '测试章',
-  cardType: CardType.mapping,
-  prompt: prompt,
-  answer: '结论',
-);
-
-KnowledgeItem makeTrueFalseItem() => const KnowledgeItem(
-  id: 'mayuan.trueFalse.04e9fd74',
-  subject: Subject.mayuan,
-  chapter: '1.4',
-  cardType: CardType.trueFalse,
-  prompt: '科技革命是根本动力',
-  explanation: '人民群众是根本动力',
-  isTrue: false,
-);
+TtsEntry makeEntry(String title) => TtsEntry(title: title, body: '正文');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('选择 DeepSeek、保存密钥并拖动题干停顿滑杆', (tester) async {
+  testWidgets('选择 DeepSeek、保存密钥并拖动标题停顿滑杆', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final created = <TtsService>[];
@@ -80,7 +63,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: TtsSheet(
-            items: [makeItem('题干')],
+            items: [makeEntry('标题')],
             serviceFactory: (settings) {
               final service = TtsService(
                 engine: WidgetTtsEngine(
@@ -134,7 +117,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: TtsSheet(
-            items: [makeItem('题干')],
+            items: [makeEntry('标题')],
             serviceFactory: (settings) => TtsService(
               engine: WidgetTtsEngine(
                 supportsRate: settings.backend == TtsBackend.system,
@@ -161,13 +144,13 @@ void main() {
     expect(find.byTooltip('隐藏密钥'), findsNothing);
   });
 
-  testWidgets('播控条显示实际朗读的判定与括注', (tester) async {
+  testWidgets('播控条显示实际朗读的标题与正文', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: TtsSheet(
-            items: [makeTrueFalseItem()],
+            items: const [TtsEntry(title: '科技革命是根本动力', body: '人民群众是根本动力')],
             serviceFactory: (settings) =>
                 TtsService(engine: BlockingTtsEngine()),
           ),
@@ -180,6 +163,6 @@ void main() {
     await tester.pump();
 
     expect(find.text('科技革命是根本动力'), findsOneWidget);
-    expect(find.text('错误。人民群众是根本动力'), findsOneWidget);
+    expect(find.text('人民群众是根本动力'), findsOneWidget);
   });
 }

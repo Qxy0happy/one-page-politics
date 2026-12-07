@@ -5,8 +5,10 @@ import 'package:provider/provider.dart';
 
 import '../../models/knowledge_point.dart';
 import '../../providers/knowledge_provider.dart';
+import '../../services/knowledge_tts.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/knowledge_progress_banner.dart';
+import '../../widgets/tts_sheet.dart';
 
 class KnowledgeDetailPage extends StatefulWidget {
   const KnowledgeDetailPage({
@@ -48,6 +50,15 @@ class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
     });
   }
 
+  void _openTts() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => TtsSheet(items: [knowledgeTtsEntry(widget.point)]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final point = widget.point;
@@ -62,6 +73,12 @@ class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
       appBar: AppBar(
         title: Text('知识点 ${point.id}'),
         actions: [
+          IconButton(
+            key: const Key('knowledgeDetailTts'),
+            tooltip: '朗读',
+            onPressed: _openTts,
+            icon: const Icon(Icons.headphones_outlined),
+          ),
           IconButton(
             key: const Key('knowledgeDetailStar'),
             tooltip: starred ? '取消标星' : '标星',

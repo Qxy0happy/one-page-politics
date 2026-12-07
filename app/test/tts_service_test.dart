@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:one_page_politics/models/knowledge_item.dart';
+import 'package:one_page_politics/models/tts_entry.dart';
 import 'package:one_page_politics/services/tts_service.dart';
 
 /// 语音引擎替身：记录朗读、控制并发数，并可手动完成、失败或阻塞。
@@ -108,22 +108,8 @@ Future<TtsService> startedService(FakeTtsEngine fake) async {
   return service;
 }
 
-KnowledgeItem makeItem(
-  String prompt, {
-  String answer = '',
-  CardType cardType = CardType.mapping,
-  bool? isTrue,
-  String explanation = '',
-}) => KnowledgeItem(
-  id: prompt,
-  subject: Subject.mayuan,
-  chapter: '测试章',
-  cardType: cardType,
-  prompt: prompt,
-  answer: answer,
-  isTrue: isTrue,
-  explanation: explanation,
-);
+TtsEntry makeEntry(String title, {String body = ''}) =>
+    TtsEntry(title: title, body: body);
 
 Future<void> waitFor(
   bool Function() condition, {
@@ -147,7 +133,7 @@ void main() {
       final service = await startedService(fake);
 
       await service
-          .play([makeItem('a'), makeItem('b')])
+          .play([makeEntry('a'), makeEntry('b')])
           .timeout(const Duration(seconds: 2));
 
       expect(service.skippedCount, greaterThanOrEqualTo(1));
@@ -161,7 +147,7 @@ void main() {
       final service = await startedService(fake);
 
       await service
-          .play([makeItem('a'), makeItem('b')])
+          .play([makeEntry('a'), makeEntry('b')])
           .timeout(const Duration(seconds: 2));
 
       expect(service.skippedCount, 1);
@@ -175,7 +161,7 @@ void main() {
       final service = await startedService(fake);
 
       await service
-          .play([makeItem('a'), makeItem('b')])
+          .play([makeEntry('a'), makeEntry('b')])
           .timeout(const Duration(seconds: 2));
 
       expect(service.skippedCount, 1);
@@ -188,7 +174,12 @@ void main() {
       final service = await startedService(fake);
 
       await service
-          .play([makeItem('a'), makeItem('b'), makeItem('c'), makeItem('d')])
+          .play([
+            makeEntry('a'),
+            makeEntry('b'),
+            makeEntry('c'),
+            makeEntry('d'),
+          ])
           .timeout(const Duration(seconds: 2));
 
       expect(service.degraded, isTrue);
@@ -203,7 +194,7 @@ void main() {
       final fake = FakeTtsEngine()..blockSpeak = true;
       final service = await startedService(fake);
 
-      unawaited(service.play([makeItem('a'), makeItem('b')]));
+      unawaited(service.play([makeEntry('a'), makeEntry('b')]));
       await waitFor(() => fake.spoken.length == 1);
       unawaited(service.pause());
       unawaited(service.resume());
@@ -218,7 +209,7 @@ void main() {
       final fake = FakeTtsEngine()..blockSpeak = true;
       final service = await startedService(fake);
 
-      unawaited(service.play([makeItem('a'), makeItem('b'), makeItem('c')]));
+      unawaited(service.play([makeEntry('a'), makeEntry('b'), makeEntry('c')]));
       await waitFor(() => fake.spoken.length == 1);
       unawaited(service.next());
       await waitFor(() => fake.spoken.length == 2);
@@ -230,11 +221,27 @@ void main() {
       expect(fake.spoken, ['a', 'b']);
     });
 
+    test('播放中上一条只朗读新索引一次，旧索引不再推进', () async {
+      final fake = FakeTtsEngine()..blockSpeak = true;
+      final service = await startedService(fake);
+
+      unawaited(service.play([makeEntry('a'), makeEntry('b'), makeEntry('c')]));
+      await waitFor(() => fake.spoken.length == 1);
+      await service.next();
+      await waitFor(() => fake.spoken.length == 2);
+      unawaited(service.previous());
+      await waitFor(() => fake.spoken.length == 3);
+
+      expect(service.index, 0);
+      expect(fake.spoken, ['a', 'b', 'a']);
+      await service.pause();
+    });
+
     test('暂停后继续从当前索引开始，不回到 0', () async {
       final fake = FakeTtsEngine()..blockSpeak = true;
       final service = await startedService(fake);
 
-      unawaited(service.play([makeItem('a'), makeItem('b'), makeItem('c')]));
+      unawaited(service.play([makeEntry('a'), makeEntry('b'), makeEntry('c')]));
       await waitFor(() => fake.spoken.length == 1);
       fake.completeCurrent();
       await waitFor(() => fake.spoken.length == 2);
@@ -249,34 +256,45 @@ void main() {
       await service.pause();
     });
 
+    test('按标题、正文顺序朗读，空白正文只读标题', () async {
+      final fake = FakeTtsEngine();
+      final service = await startedService(fake);
+
+      await service.play([makeEntry('标题', body: '正文')]);
+      expect(fake.spoken, ['标题', '正文']);
+
+      fake.spoken.clear();
+      await service.play([makeEntry('只有标题', body: '   ')]);
+      expect(fake.spoken, ['只有标题']);
+    });
+
     test('循环模式在一轮结束后回到索引 0', () async {
       final fake = FakeTtsEngine();
       final service = await startedService(fake);
       service.toggleLoop();
 
-      unawaited(service.play([makeItem('a'), makeItem('b')]));
+      unawaited(service.play([makeEntry('a'), makeEntry('b')]));
       await waitFor(() => fake.spoken.length >= 3);
       await service.pause();
 
       expect(fake.spoken.take(3), ['a', 'b', 'a']);
     });
 
-    test('试听不改变队列索引，也不写学习状态', () async {
+    test('试听不改变队列索引与播放状态', () async {
       final fake = FakeTtsEngine();
       final service = await startedService(fake);
 
-      final items = [makeItem('a'), makeItem('b')];
+      final items = [makeEntry('a'), makeEntry('b')];
       unawaited(service.play(items));
       await waitFor(() => fake.spoken.isNotEmpty);
       await service.pause();
       final indexBefore = service.index;
-      final stateBefore = items.first.status;
 
       expect(await service.preview(), isTrue);
 
       expect(service.index, indexBefore);
+      expect(service.length, 2);
       expect(fake.spoken.last, ttsPreviewSentence);
-      expect(items.first.status, stateBefore);
       expect(service.playing, isFalse);
     });
 
@@ -309,7 +327,7 @@ void main() {
       final fake = FakeTtsEngine()..blockSpeak = true;
       final service = await startedService(fake);
 
-      unawaited(service.play([makeItem('a'), makeItem('b')]));
+      unawaited(service.play([makeEntry('a'), makeEntry('b')]));
       await waitFor(() => fake.spoken.length == 1);
       await service.close();
 
@@ -323,7 +341,7 @@ void main() {
       final service = await startedService(fake);
 
       await service
-          .play([makeItem('a'), makeItem('b'), makeItem('c')])
+          .play([makeEntry('a'), makeEntry('b'), makeEntry('c')])
           .timeout(const Duration(seconds: 2));
       expect(service.degraded, isTrue);
 
@@ -353,7 +371,7 @@ void main() {
       final fake = FakeTtsEngine()..blockSpeak = true;
       final service = await startedService(fake);
 
-      unawaited(service.play([makeItem('a'), makeItem('b')]));
+      unawaited(service.play([makeEntry('a'), makeEntry('b')]));
       await waitFor(() => fake.spoken.length == 1);
       fake.completeCurrent();
       await waitFor(() => fake.spoken.length == 2);
@@ -415,30 +433,14 @@ void main() {
   });
 
   group('朗读文本纯函数', () {
-    test('是非条目朗读文本包含正确/错误与解析', () {
-      final correct = makeItem(
-        '判断',
-        cardType: CardType.trueFalse,
-        isTrue: true,
-        explanation: '因为生产力决定生产关系',
-      );
-      expect(ttsAnswerText(correct), contains('正确'));
-      expect(ttsAnswerText(correct), contains('因为生产力决定生产关系'));
-
-      final wrong = makeItem(
-        '判断',
-        cardType: CardType.trueFalse,
-        isTrue: false,
-        explanation: '表述绝对化',
-      );
-      expect(ttsAnswerText(wrong), contains('错误'));
-      expect(ttsAnswerText(wrong), contains('表述绝对化'));
+    test('标题去空白，空白标题使用占位文本', () {
+      expect(ttsTitleText(makeEntry('   ')), '（空标题）');
+      expect(ttsTitleText(makeEntry('  标题  ')), '标题');
     });
 
-    test('题干空白时使用占位文本，普通条目朗读答案', () {
-      expect(ttsPromptText(makeItem('   ')), '（空题干）');
-      expect(ttsPromptText(makeItem('  题干  ')), '题干');
-      expect(ttsAnswerText(makeItem('题干', answer: '  结论  ')), '结论');
+    test('正文去空白，空白正文视为没有正文', () {
+      expect(ttsBodyText(makeEntry('标题', body: '  正文  ')), '正文');
+      expect(ttsBodyText(makeEntry('标题', body: '   ')), isEmpty);
     });
   });
 }

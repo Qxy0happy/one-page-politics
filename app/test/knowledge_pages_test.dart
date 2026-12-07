@@ -70,6 +70,8 @@ void main() {
     expect(find.text('标题说明'), findsOneWidget);
     expect(find.text('原稿无 ### 标题。'), findsOneWidget);
     expect(find.text('001.1 · 共产主义者同盟'), findsOneWidget);
+    expect(find.byKey(const Key('knowledgeDetailTts')), findsOneWidget);
+    expect(find.byTooltip('朗读'), findsOneWidget);
 
     final richTexts = tester.widgetList<RichText>(find.byType(RichText));
     final plain = richTexts.map((rich) => rich.text.toPlainText()).join('\n');

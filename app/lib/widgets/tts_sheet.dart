@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/knowledge_item.dart';
+import '../models/tts_entry.dart';
 import '../services/deepseek_tts_engine.dart' show deepSeekVoiceLabel;
 import '../services/tts_service.dart';
 import '../services/tts_service_factory.dart';
@@ -13,7 +13,7 @@ import '../theme/app_theme.dart';
 class TtsSheet extends StatefulWidget {
   const TtsSheet({super.key, required this.items, this.serviceFactory});
 
-  final List<KnowledgeItem> items;
+  final List<TtsEntry> items;
 
   /// 测试替换朗读服务；生产代码使用 [createTtsService]。
   final TtsService Function(TtsSettings settings)? serviceFactory;
@@ -235,7 +235,7 @@ class _TtsSheetState extends State<TtsSheet> {
     final backend = _settings.backend == TtsBackend.system
         ? '系统语音'
         : 'DeepSeek';
-    return '$backend · 题干后 ${_formatPause(_settings.promptPause)} 秒';
+    return '$backend · 标题后 ${_formatPause(_settings.promptPause)} 秒';
   }
 
   static String _formatPause(Duration value) {
@@ -353,13 +353,13 @@ class _TtsSheetState extends State<TtsSheet> {
                   const SizedBox(height: 8),
                   _pauseSlider(
                     theme,
-                    label: '题干后停顿',
+                    label: '标题后停顿',
                     value: _settings.promptPause,
                     onChanged: _setPromptPause,
                   ),
                   _pauseSlider(
                     theme,
-                    label: '结论后停顿',
+                    label: '正文后停顿',
                     value: _settings.answerPause,
                     onChanged: _setAnswerPause,
                   ),
@@ -535,8 +535,8 @@ class _TtsSheetState extends State<TtsSheet> {
 
   Widget _controls(ThemeData theme, TtsService service) {
     final current = service.current;
-    final promptText = current == null ? null : ttsPromptText(current);
-    final answerText = current == null ? '' : ttsAnswerText(current);
+    final titleText = current == null ? null : ttsTitleText(current);
+    final bodyText = current == null ? '' : ttsBodyText(current);
     final muted = AppColors.muted(theme.brightness);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -579,15 +579,15 @@ class _TtsSheetState extends State<TtsSheet> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  promptText ?? '按播放，从当前筛选列表开始朗读',
+                  titleText ?? '按播放，开始朗读',
                   style: theme.textTheme.bodyLarge,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                 ),
-                if (answerText.isNotEmpty) ...[
+                if (bodyText.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(
-                    answerText,
+                    bodyText,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: AppColors.amber,
                     ),
@@ -675,9 +675,9 @@ class _TtsSheetState extends State<TtsSheet> {
   String get _footerText {
     final prefix = _settings.backend == TtsBackend.system
         ? ''
-        : 'DeepSeek 云语音按条目缓存到本机；';
-    return '$prefix朗读题干 → 停顿 ${_formatPause(_settings.promptPause)} 秒'
-        ' → 朗读结论 → 停顿 ${_formatPause(_settings.answerPause)} 秒'
+        : 'DeepSeek 云语音按文本缓存到本机；';
+    return '$prefix朗读标题 → 停顿 ${_formatPause(_settings.promptPause)} 秒'
+        ' → 朗读正文 → 停顿 ${_formatPause(_settings.answerPause)} 秒'
         ' → 下一条；关闭本面板即停止。';
   }
 

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../models/knowledge_item.dart';
+import '../models/tts_entry.dart';
 import 'tts_engine.dart';
 
 export 'tts_engine.dart' show TtsEngine, normalizeLanguageTag;
@@ -13,23 +13,16 @@ const String ttsPreviewSentence = '这是一段语音试听，如果你能听到
 /// 连续失败达到该数量时整队停止，进入降级态。
 const int ttsFailureThreshold = 3;
 
-/// 题干朗读文本：为空时用占位文本，避免引擎朗读空白。
+/// 标题朗读文本：为空时用占位文本，避免引擎朗读空白。
 ///
 /// 播放循环与播控条共用它，保证看到的文本与听到的一致。
-String ttsPromptText(KnowledgeItem item) {
-  final prompt = item.prompt.trim();
-  return prompt.isEmpty ? '（空题干）' : prompt;
+String ttsTitleText(TtsEntry entry) {
+  final title = entry.title.trim();
+  return title.isEmpty ? '（空标题）' : title;
 }
 
-/// 结论/解析朗读文本。是非条目必须包含“正确/错误”与解析。
-String ttsAnswerText(KnowledgeItem item) {
-  if (item.cardType == CardType.trueFalse) {
-    final verdict = item.isTrue == true ? '正确' : '错误';
-    final explanation = item.explanation.trim();
-    return explanation.isEmpty ? verdict : '$verdict。$explanation';
-  }
-  return item.answer.trim();
-}
+/// 正文朗读文本；空白正文直接跳过，只朗读标题。
+String ttsBodyText(TtsEntry entry) => entry.body.trim();
 
 enum _SpeakKind { completed, failure, timeout, cancelled }
 
@@ -67,7 +60,7 @@ class TtsService extends ChangeNotifier {
   var _loop = false;
   var _index = 0;
   var _rate = 0.5;
-  var _items = <KnowledgeItem>[];
+  var _items = <TtsEntry>[];
 
   var _generation = 0;
   var _degraded = false;
@@ -104,7 +97,7 @@ class TtsService extends ChangeNotifier {
   String get engineName => _engine.engineName;
   int get languageCount => _engine.languageCount;
 
-  KnowledgeItem? get current =>
+  TtsEntry? get current =>
       _items.isEmpty || _index >= _items.length ? null : _items[_index];
 
   String get rateLabel => switch (_rate) {
@@ -139,9 +132,9 @@ class TtsService extends ChangeNotifier {
     return ok;
   }
 
-  Future<void> play(List<KnowledgeItem> items) async {
-    if (_disposed || !_available || items.isEmpty) return;
-    _items = List.of(items);
+  Future<void> play(List<TtsEntry> entries) async {
+    if (_disposed || !_available || entries.isEmpty) return;
+    _items = List.of(entries);
     _index = 0;
     _playing = true;
     _degraded = false;
@@ -245,14 +238,14 @@ class TtsService extends ChangeNotifier {
     }
   }
 
-  /// 题干与结论之间的停顿。修改后下一次停顿立即采用新值。
+  /// 标题与正文之间的停顿。修改后下一次停顿立即采用新值。
   void setPromptPause(Duration value) {
     if (_disposed) return;
     _promptPause = _nonNegative(value);
     _notify();
   }
 
-  /// 结论与下一条之间的停顿。
+  /// 正文与下一条之间的停顿。
   void setAnswerPause(Duration value) {
     if (_disposed) return;
     _answerPause = _nonNegative(value);
@@ -273,8 +266,8 @@ class TtsService extends ChangeNotifier {
         _notify();
       }
 
-      final item = _items[_index];
-      final ok = await _speakItem(item, generation);
+      final entry = _items[_index];
+      final ok = await _speakItem(entry, generation);
       if (!_isCurrent(generation) || !_playing) return;
 
       if (!ok) {
@@ -305,16 +298,16 @@ class TtsService extends ChangeNotifier {
     }
   }
 
-  Future<bool> _speakItem(KnowledgeItem item, int generation) async {
-    if (!await _speak(ttsPromptText(item), generation)) return false;
+  Future<bool> _speakItem(TtsEntry entry, int generation) async {
+    if (!await _speak(ttsTitleText(entry), generation)) return false;
     if (!_isCurrent(generation) || !_playing) return false;
     if (_promptPause > Duration.zero) {
       await Future<void>.delayed(_promptPause);
       if (!_isCurrent(generation) || !_playing) return false;
     }
-    final answer = ttsAnswerText(item);
-    if (answer.isEmpty) return true;
-    if (!await _speak(answer, generation)) return false;
+    final body = ttsBodyText(entry);
+    if (body.isEmpty) return true;
+    if (!await _speak(body, generation)) return false;
     if (!_isCurrent(generation) || !_playing) return false;
     if (_answerPause > Duration.zero) {
       await Future<void>.delayed(_answerPause);

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../models/knowledge_item.dart';
 import '../models/sheet_path.dart';
+import '../models/tts_entry.dart';
 import '../providers/study_provider.dart';
 import '../providers/theme_controller.dart';
 import '../widgets/item_card.dart';
@@ -197,12 +198,30 @@ class _Tab1SheetPageState extends State<Tab1SheetPage> {
           .showSnackBar(const SnackBar(content: Text('当前筛选没有可朗读的条目')));
       return;
     }
+    final entries = [for (final item in items) _legacyTtsEntry(item)];
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => TtsSheet(items: items),
+      builder: (_) => TtsSheet(items: entries),
     );
+  }
+
+  /// 旧条目到朗读条目的本地转换；549 条目删除后随一页纸一起移除。
+  ///
+  /// 保留原有题干、结论与是非判定的朗读规则，避免中性 TTS 服务反向依赖
+  /// 条目模型。
+  TtsEntry _legacyTtsEntry(KnowledgeItem item) {
+    final prompt = item.prompt.trim();
+    final String body;
+    if (item.cardType == CardType.trueFalse) {
+      final verdict = item.isTrue == true ? '正确' : '错误';
+      final explanation = item.explanation.trim();
+      body = explanation.isEmpty ? verdict : '$verdict。$explanation';
+    } else {
+      body = item.answer.trim();
+    }
+    return TtsEntry(title: prompt.isEmpty ? '（空题干）' : prompt, body: body);
   }
 
   Widget _filters(StudyProvider study) {
