@@ -399,8 +399,8 @@ adb install -r <artifacts>/one-page-1.2.4-x64.apk
 |---|---|
 | 设备 | AVD `medium_phone`，Android 16 / SDK 36，x86_64，1080×2400，无窗口模式 |
 | 应用 | `com.qxyhappy.one_page_politics` 1.4.0（versionCode 10） |
-| 验收包 | `cd app && flutter build apk --release --target-platform android-x64`；20,077,725 字节，SHA-256 `bbdc2f22…2898` |
-| 门禁 | `SKIP_BUILD=1 tools/check.sh` 与完整 `tools/check.sh` 通过；257 项测试、release 构建与 APK 断言通过；通用包 52,879,111 字节，SHA-256 `d52cf8a0…20f3` |
+| 验收包 | `cd app && flutter build apk --release --target-platform android-x64`；20,077,725 字节，SHA-256 `599ac7bb…1e0d` |
+| 门禁 | `SKIP_BUILD=1 tools/check.sh` 与完整 `tools/check.sh` 通过；259 项测试、release 构建与 APK 断言通过；通用包 52,879,111 字节，SHA-256 `6c2ec97c…0e5c` |
 | 截图 | `~/.cache/one-page-kp-notes/artifacts/v1.4.0-*.png` |
 
 ### 检查项与结果
@@ -417,8 +417,8 @@ adb install -r <artifacts>/one-page-1.2.4-x64.apk
 | 8 | 选择题技巧面板 | 真题答题页点 AppBar 灯泡，确认最后一句设问、单选四步、本题墓碑词、阿榜补充 | 通过：2003-05 显示最后一句设问；单选四步；墓碑词「过度具体 · 具体 ×1」；阿榜默认折叠，展开后四块齐全 | `v1.4.0-technique-panel.png`、`v1.4.0-abang.png` |
 | 9 | 墓碑词高亮 | 打开「在题目中标出墓碑词」，关闭面板观察题干与选项 | 通过：选项 B 的「具体」出现底色与下划线；题干与选项其余文本与选中底色不变 | `v1.4.0-highlight.png` |
 | 10 | 点词详情 | 点击高亮的「具体」 | 通过：打开「墓碑词：具体」，显示类别「过度具体」、处理与边界；同词多类别时全部列出由 Widget 测试覆盖 | `v1.4.0-word-detail.png` |
-| 11 | 空状态入口与多选文案 | 知识点为空时入口卡仍显示；多选面板显示「疑罪从无」 | 由 Widget 测试覆盖（模拟器已内置 100 个知识点，未清空数据） | `copy_material_page_test.dart`、`exam_technique_page_test.dart` |
-| 12 | 原有答题、判分与进度 | 打开题目、选项、提交、解析与进度 | 由 257 项测试与上一轮 v1.3.0 验收覆盖；本轮未改判分逻辑 | `exam_bank_pages_test.dart` 等 |
+| 11 | 空状态入口与多选文案 | 知识点为空时入口卡仍显示；多选面板显示「疑罪从无」 | 由 Widget 测试覆盖（模拟器已内置 100 个知识点，未清空数据） | `copy_material_page_test.dart`、`exam_technique_sheet_test.dart` |
+| 12 | 原有答题、判分与进度 | 打开题目、选项、提交、解析与进度 | 由 259 项测试与上一轮 v1.3.0 验收覆盖；本轮未改判分逻辑 | `exam_bank_pages_test.dart` 等 |
 
 ### 结论
 

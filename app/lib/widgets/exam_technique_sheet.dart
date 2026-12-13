@@ -4,6 +4,7 @@ import '../data/toolbox_seed_data.dart';
 import '../models/exam_question.dart';
 import '../services/exam_technique_rules.dart';
 import '../theme/app_theme.dart';
+import 'last_question_card.dart';
 
 Future<void> showExamTechniqueSheet(
   BuildContext context, {
@@ -66,14 +67,9 @@ class _ExamTechniqueSheetState extends State<ExamTechniqueSheet> {
             style: TextStyle(fontSize: 12, color: muted),
           ),
           const SizedBox(height: 12),
-          _SectionCard(
-            title: '先看最后一句设问',
-            subtitle: '材料很长时，先看这里',
-            child: Text(
-              lastQuestionSentence(question.stem),
-              key: const Key('examTechniqueLastQuestion'),
-              style: const TextStyle(fontSize: 15, height: 1.6),
-            ),
+          LastQuestionCard(
+            sentence: lastQuestionSentence(question.stem),
+            textKey: const Key('examTechniqueLastQuestion'),
           ),
           const SizedBox(height: 10),
           _SectionCard(
@@ -213,15 +209,13 @@ class _ExamTechniqueSheetState extends State<ExamTechniqueSheet> {
 }
 
 class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.title, this.subtitle, required this.child});
+  const _SectionCard({required this.title, required this.child});
 
   final String title;
-  final String? subtitle;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final muted = AppColors.muted(Theme.of(context).brightness);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -233,10 +227,6 @@ class _SectionCard extends StatelessWidget {
               style: Theme.of(context).textTheme.titleSmall
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 2),
-              Text(subtitle!, style: TextStyle(fontSize: 12, color: muted)),
-            ],
             const SizedBox(height: 8),
             child,
           ],

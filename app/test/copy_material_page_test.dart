@@ -135,8 +135,8 @@ void main() {
       300,
       scrollable: scrollable,
     );
-    expect(find.text('before'), findsNWidgets(2));
-    expect(find.text('after'), findsNWidgets(2));
+    expect(find.text('原句'), findsNWidgets(2));
+    expect(find.text('改写'), findsNWidgets(2));
 
     await tester.scrollUntilVisible(
       find.byKey(const Key('copyMaterialTemplates')),
@@ -253,6 +253,13 @@ void main() {
       scrollable: scrollable,
     );
     expect(find.byKey(const Key('copyTemplateEmpty')), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('copyMaterialLimitations')),
+      200,
+      scrollable: scrollable,
+    );
+    expect(find.textContaining('人名识别不可靠'), findsOneWidget);
   });
 
   testWidgets('全部句子命中规则时提示先概括再改写', (tester) async {

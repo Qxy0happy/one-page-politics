@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/exam_technique_rules.dart';
 import '../theme/app_theme.dart';
+import '../widgets/last_question_card.dart';
 
 /// 抄材料技巧：2026 考研第 34 题样例与粘贴材料分析。
 class CopyMaterialPage extends StatefulWidget {
@@ -93,20 +94,18 @@ const _sampleMaterial =
     '但二者并不是简单的线性对应关系。';
 
 const _sampleTerms = [
-  _SampleTerm('50%', _SampleMark.number),
-  _SampleTerm('80%', _SampleMark.number),
-  _SampleTerm('20%', _SampleMark.number),
-  _SampleTerm('《马克思恩格斯文集》第五卷', _SampleMark.citation),
-  _SampleTerm('例如', _SampleMark.example),
+  _SampleTerm('50%', CopyMaterialIssue.number),
+  _SampleTerm('80%', CopyMaterialIssue.number),
+  _SampleTerm('20%', CopyMaterialIssue.number),
+  _SampleTerm('《马克思恩格斯文集》第五卷', CopyMaterialIssue.citation),
+  _SampleTerm('例如', CopyMaterialIssue.example),
 ];
 
-enum _SampleMark { number, citation, example }
-
 class _SampleTerm {
-  const _SampleTerm(this.term, this.mark);
+  const _SampleTerm(this.term, this.issue);
 
   final String term;
-  final _SampleMark mark;
+  final CopyMaterialIssue issue;
 }
 
 class _SampleView extends StatelessWidget {
@@ -154,7 +153,7 @@ class _SampleView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        _LegendCard(muted: muted),
+        const _LegendCard(),
         const SizedBox(height: 10),
         Card(
           child: Padding(
@@ -254,12 +253,12 @@ class _SampleView extends StatelessWidget {
   }
 
   List<InlineSpan> _materialSpans() {
-    final hits = <({int start, int end, _SampleMark mark})>[];
+    final hits = <({int start, int end, CopyMaterialIssue issue})>[];
     for (final term in _sampleTerms) {
       for (final match in RegExp(
         RegExp.escape(term.term),
       ).allMatches(_sampleMaterial)) {
-        hits.add((start: match.start, end: match.end, mark: term.mark));
+        hits.add((start: match.start, end: match.end, issue: term.issue));
       }
     }
     hits.sort((left, right) => left.start.compareTo(right.start));
@@ -274,7 +273,7 @@ class _SampleView extends StatelessWidget {
         TextSpan(
           text: _sampleMaterial.substring(hit.start, hit.end),
           style: TextStyle(
-            backgroundColor: _markColor(hit.mark).withValues(alpha: 0.22),
+            backgroundColor: hit.issue.color.withValues(alpha: 0.22),
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -288,16 +287,19 @@ class _SampleView extends StatelessWidget {
   }
 }
 
-Color _markColor(_SampleMark mark) => switch (mark) {
-  _SampleMark.number => AppColors.amber,
-  _SampleMark.citation => AppColors.blue,
-  _SampleMark.example => AppColors.green,
-};
+extension _CopyMaterialIssueColor on CopyMaterialIssue {
+  Color get color => switch (this) {
+    CopyMaterialIssue.number => AppColors.amber,
+    CopyMaterialIssue.citation => AppColors.blue,
+    CopyMaterialIssue.quotation => AppColors.purple,
+    CopyMaterialIssue.metaphor => AppColors.teal,
+    CopyMaterialIssue.example => AppColors.green,
+    CopyMaterialIssue.longSentence => AppColors.red,
+  };
+}
 
 class _LegendCard extends StatelessWidget {
-  const _LegendCard({required this.muted});
-
-  final Color muted;
+  const _LegendCard();
 
   @override
   Widget build(BuildContext context) {
@@ -314,18 +316,18 @@ class _LegendCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             _LegendLine(
-              color: AppColors.amber,
-              label: '具体数字',
+              color: CopyMaterialIssue.number.color,
+              label: CopyMaterialIssue.number.label,
               text: '50%、50%、80%、20% → 改写为比例变化',
             ),
             _LegendLine(
-              color: AppColors.blue,
-              label: '出处',
+              color: CopyMaterialIssue.citation.color,
+              label: CopyMaterialIssue.citation.label,
               text: '《马克思恩格斯文集》第五卷 → 不抄',
             ),
             _LegendLine(
-              color: AppColors.green,
-              label: '具体例子',
+              color: CopyMaterialIssue.example.color,
+              label: CopyMaterialIssue.example.label,
               text: '「例如」 → 概括或省略',
             ),
           ],
@@ -523,7 +525,7 @@ class _RewriteLine extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'before',
+          '原句',
           style: TextStyle(
             fontSize: 11,
             color: muted,
@@ -533,7 +535,7 @@ class _RewriteLine extends StatelessWidget {
         Text(before, style: TextStyle(fontSize: 13, height: 1.5, color: muted)),
         const SizedBox(height: 4),
         const Text(
-          'after',
+          '改写',
           style: TextStyle(
             fontSize: 11,
             color: AppColors.green,
@@ -643,7 +645,10 @@ class _PasteView extends StatelessWidget {
         if (analysis != null) ...[
           const SizedBox(height: 14),
           if (stem.text.trim().isNotEmpty)
-            _LastQuestionCard(sentence: lastQuestionSentence(stem.text)),
+            LastQuestionCard(
+              sentence: lastQuestionSentence(stem.text),
+              textKey: const Key('copyMaterialLastQuestion'),
+            ),
           if (stem.text.trim().isNotEmpty) const SizedBox(height: 10),
           _SummaryCard(analysis: analysis!),
           const SizedBox(height: 10),
@@ -658,46 +663,14 @@ class _PasteView extends StatelessWidget {
           '标记是启发式提示，不判断语义；最终以题目、材料与设问为准。',
           style: TextStyle(fontSize: 12, color: muted, height: 1.5),
         ),
-      ],
-    );
-  }
-}
-
-class _LastQuestionCard extends StatelessWidget {
-  const _LastQuestionCard({required this.sentence});
-
-  final String sentence;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '先看最后一句设问',
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '材料很长时，先看这里',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppColors.muted(Theme.of(context).brightness),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              sentence,
-              key: const Key('copyMaterialLastQuestion'),
-              style: const TextStyle(fontSize: 15, height: 1.6),
-            ),
-          ],
+        const SizedBox(height: 4),
+        Text(
+          '已知局限：人名识别不可靠；「普通人的讲话」只能靠引语/讲话模式近似；'
+          '不判断句子是否切题。',
+          key: const Key('copyMaterialLimitations'),
+          style: TextStyle(fontSize: 12, color: muted, height: 1.5),
         ),
-      ),
+      ],
     );
   }
 }
@@ -776,14 +749,7 @@ class _IssueChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (issue) {
-      CopyMaterialIssue.number => AppColors.amber,
-      CopyMaterialIssue.citation => AppColors.blue,
-      CopyMaterialIssue.quotation => AppColors.purple,
-      CopyMaterialIssue.metaphor => AppColors.teal,
-      CopyMaterialIssue.example => AppColors.green,
-      CopyMaterialIssue.longSentence => AppColors.red,
-    };
+    final color = issue.color;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(

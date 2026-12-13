@@ -173,7 +173,7 @@ adb install -r app/build/app/outputs/flutter-apk/app-release.apk
 
 ## Testing & QA
 
-- 框架：仅 `flutter_test`；现有 31 个测试文件、257 个测试。没有 `integration_test/`、golden、mockito、`dart_test.yaml` 或覆盖率门槛。
+- 框架：仅 `flutter_test`；现有 31 个测试文件、259 个测试。没有 `integration_test/`、golden、mockito、`dart_test.yaml` 或覆盖率门槛。
 - 目录：测试名与被测模块对应（`knowledge_point_parser_test.dart`、`knowledge_provider_test.dart`、`knowledge_seed_test.dart`、`tts_service_test.dart` 等）；共享 fixture 放 `app/test/support/`。
 - 常用模式：
   - `SharedPreferences.setMockInitialValues({...})` 后 `await SharedPreferences.getInstance()`。

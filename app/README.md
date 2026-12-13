@@ -59,7 +59,7 @@
 环境：Flutter 3.50 / Dart 3.14（`sdk: ^3.14.0`），使用现有 Android SDK 与带 `jlink` 的 JDK；项目不使用代码生成。
 
 ```bash
-tools/check.sh            # 白名单、格式、分析、257 个测试、release 构建与 APK 断言
+tools/check.sh            # 白名单、格式、分析、259 个测试、release 构建与 APK 断言
 SKIP_BUILD=1 tools/check.sh  # 只查代码
 ```
 

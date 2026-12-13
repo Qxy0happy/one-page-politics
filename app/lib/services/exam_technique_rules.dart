@@ -24,13 +24,10 @@ class TombstoneMatch {
 /// 所有类别的词按长度从长到短扫描：每个位置优先匹配最长词，命中后跳过该
 /// 词长度，因此结果互不重叠。同一个词属于多个类别时只产生一个匹配，但
 /// [TombstoneMatch.categories] 会列出全部类别。
-List<TombstoneMatch> findTombstoneMatches(
-  String text, {
-  List<TombstoneCategory> categories = tombstoneCategories,
-}) {
-  if (text.isEmpty || categories.isEmpty) return const [];
+List<TombstoneMatch> findTombstoneMatches(String text) {
+  if (text.isEmpty) return const [];
   final byWord = <String, List<TombstoneCategory>>{};
-  for (final category in categories) {
+  for (final category in tombstoneCategories) {
     for (final word in category.words) {
       if (word.isEmpty) continue;
       byWord.putIfAbsent(word, () => <TombstoneCategory>[]).add(category);
@@ -76,8 +73,7 @@ String lastQuestionSentence(String stem) {
 /// 按句末标点与换行分句，保留标点，去掉首尾空白与空句。
 List<String> splitMaterialSentences(String text) {
   if (text.trim().isEmpty) return const [];
-  final matches = RegExp(r'[^。！？；!?;\n\r]+[。！？；!?;]*[”’」』）)]*')
-      .allMatches(text);
+  final matches = RegExp(r'[^。！？!?\n\r]+[。！？!?]*[”’」』）)]*').allMatches(text);
   final sentences = <String>[];
   for (final match in matches) {
     final sentence = match.group(0)?.trim() ?? '';

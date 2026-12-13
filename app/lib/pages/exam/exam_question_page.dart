@@ -309,14 +309,15 @@ class _OptionTile extends StatefulWidget {
 class _OptionTileState extends State<_OptionTile> {
   final _textRenderKey = GlobalKey();
 
+  String get _prefix => '${widget.option.label}. ';
+
   void _handleTapUp(Offset globalPosition) {
     final render = _textRenderKey.currentContext?.findRenderObject();
     if (render is RenderParagraph) {
       final local = render.globalToLocal(globalPosition);
       if (render.size.contains(local)) {
         final position = render.getPositionForOffset(local);
-        final prefixLength = '${widget.option.label}. '.length;
-        final offset = position.offset - prefixLength;
+        final offset = position.offset - _prefix.length;
         if (offset >= 0) {
           for (final match in findTombstoneMatches(widget.option.text)) {
             if (offset >= match.start && offset < match.end) {
@@ -369,6 +370,7 @@ class _OptionTileState extends State<_OptionTile> {
       iconColor = widget.selected ? AppColors.blue : muted;
     }
 
+    final prefix = _prefix;
     final content = Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
@@ -384,14 +386,14 @@ class _OptionTileState extends State<_OptionTile> {
               key: Key('examOptionText-${option.label}'),
               child: widget.highlight
                   ? _HighlightedText(
-                      prefix: '${option.label}. ',
+                      prefix: prefix,
                       text: option.text,
                       textKey: _textRenderKey,
                       style: const TextStyle(fontSize: 15, height: 1.5),
                       onTap: widget.onTombstoneTap,
                     )
                   : Text(
-                      '${option.label}. ${option.text}',
+                      '$prefix${option.text}',
                       style: const TextStyle(fontSize: 15, height: 1.5),
                     ),
             ),

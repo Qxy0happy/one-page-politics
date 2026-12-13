@@ -74,7 +74,7 @@ cd one-page-politics
 tools/check.sh
 ```
 
-`tools/check.sh` 依次执行白名单、题库资产与原始文档检查、格式检查、静态分析、257 个测试、release 构建与 APK 断言（版本、权限、FileProvider、ABI、签名）。CI 使用同一脚本；只查代码时设 `SKIP_BUILD=1`（约 10 秒）。
+`tools/check.sh` 依次执行白名单、题库资产与原始文档检查、格式检查、静态分析、259 个测试、release 构建与 APK 断言（版本、权限、FileProvider、ABI、签名）。CI 使用同一脚本；只查代码时设 `SKIP_BUILD=1`（约 10 秒）。
 
 发布包只构建 arm64-v8a：
 

@@ -64,6 +64,13 @@ void main() {
       expect(lastQuestionSentence('第一句。\n第二句！\n\n  '), '第二句！');
       expect(lastQuestionSentence('   '), '');
     });
+
+    test('分号不切分最后一句设问', () {
+      expect(
+        lastQuestionSentence('总述。变化的一个方面；还有和这个变化同时存在的另一个方面，这就是（ ）。'),
+        '变化的一个方面；还有和这个变化同时存在的另一个方面，这就是（ ）。',
+      );
+    });
   });
 
   group('analyzeCopyMaterial', () {
@@ -122,6 +129,16 @@ void main() {
 
     test('字数按 Unicode 码点统计且不计空白', () {
       expect(analyzeCopyMaterial('增长 5%。\n\n实践。').characterCount, 8);
+    });
+
+    test('分号留在同一句内，不把后半句误判为可抄句', () {
+      final analysis = analyzeCopyMaterial('增长 5%；实践是检验真理的唯一标准。');
+
+      expect(analysis.totalSentences, 1);
+      expect(analysis.rewriteSentences.single.issues, <CopyMaterialIssue>[
+        CopyMaterialIssue.number,
+      ]);
+      expect(analysis.copyableSentences, isEmpty);
     });
   });
 
