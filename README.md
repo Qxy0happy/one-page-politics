@@ -2,7 +2,7 @@
 
 个人 Android 背诵工具：把澄潇宇考研政治的知识点做成可浏览、可标星、可朗读、可自测的本地应用。学习数据保存在本机；默认使用系统离线语音，可选的 DeepSeek 云语音需要网络与 API Key，release 因此声明 `INTERNET` 权限。
 
-**[下载最新 release](https://github.com/Qxy0happy/one-page-politics/releases/latest)** · 当前版本 `1.3.0+9`（release `v1.3.0`）
+**[下载最新 release](https://github.com/Qxy0happy/one-page-politics/releases/latest)** · 当前版本 `1.4.0+10`（release `v1.4.0`）
 
 ## 功能
 
@@ -10,12 +10,14 @@
 |---|---|
 | 知识点 | 内置 100 个知识点 / 53 个子知识点；科目筛选、已读/未读/标星、全文搜索、编号跳转、彩色正文与朗读 |
 | 真题 | 内置 208 道真题（2003–2026）；年份/科目/题型/状态/标签/映射筛选、答题即时判分、解析摘要与原文、单题进度与标星 |
-| 工具箱 | 选择题兵法、大题与抄材料等静态复习资料 |
+| 工具箱 | 选择题技巧、大题与抄材料等静态复习资料；可进入抄材料技巧页 |
 
 - **内置知识库**：马原 36、史纲 58、其他 6，共 100 个知识点；首次启动自动导入，无需从文件管理器选择文件。
 - **真题题库**：208 道单选/多选，覆盖 2003–2026；每年一个 Markdown（`app/assets/exam_bank/YYYY.md`），真题 ID 为 `YYYY-NN`；按命题手法精选，2010–2026 为主，不含材料分析题。
 - **答题与进度**：选完选项立即判对错，先显示 2–4 句解析摘要，再展开第三方原文；单题记录未做/做对/做错、最近选项、错误次数与标星，重做会更新最近答案。
 - **知识点反链**：知识点详情显示相关真题；未映射题进「未归类」，仍可浏览与练习。
+- **选择题技巧**：真题答题页 AppBar 的灯泡打开底部面板，先看最后一句设问，再按单选四步或多选疑罪从无作答；可高亮题干与选项里的墓碑词，点词查看类别、策略与边界；阿榜补充默认折叠，不阻断答题、不改判分。
+- **抄材料技巧**：知识点页顶部入口卡进入；2026 考研第 34 题样例展示四不抄、定位、降重与帽子/车轱辘；粘贴自己的材料可得到分句、原因标签、可抄句与字数，不保存草稿。
 - **设置页**：知识点页右上角进入，集中知识点与题库统计、清空数据、版本与更新。
 - **进度保留**：已读、标星与复习次数写在独立的进度文件；内置内容修订后按编号更新正文，进度不丢。
 - **搜索与跳转**：搜索标题、正文与子知识点；输入 `001`–`100` 的编号可直接跳转。
@@ -50,12 +52,12 @@
 
 ## 安装
 
-1. 从 [Releases](https://github.com/Qxy0happy/one-page-politics/releases/latest) 下载 APK（当前为 `one-page-politics-1.3.0.apk`，arm64-v8a）和 `.sha256`。
+1. 从 [Releases](https://github.com/Qxy0happy/one-page-politics/releases/latest) 下载 APK（当前为 `one-page-politics-1.4.0.apk`，arm64-v8a）和 `.sha256`。
 2. 在手机上允许“安装未知应用”，打开 APK 安装。
 3. 校验：
 
    ```bash
-   sha256sum -c one-page-politics-1.3.0.apk.sha256
+   sha256sum -c one-page-politics-1.4.0.apk.sha256
    ```
 
 4. 覆盖安装需要签名一致。v1.2.0 起使用专用 release keystore；如果手机上仍是 v1.1.0 或更早的 debug 签名版本，必须先卸载旧版再安装。卸载会删除本机学习进度、题目进度与音频缓存。
@@ -72,7 +74,7 @@ cd one-page-politics
 tools/check.sh
 ```
 
-`tools/check.sh` 依次执行白名单、题库资产与原始文档检查、格式检查、静态分析、233 个测试、release 构建与 APK 断言（版本、权限、FileProvider、ABI、签名）。CI 使用同一脚本；只查代码时设 `SKIP_BUILD=1`（约 10 秒）。
+`tools/check.sh` 依次执行白名单、题库资产与原始文档检查、格式检查、静态分析、257 个测试、release 构建与 APK 断言（版本、权限、FileProvider、ABI、签名）。CI 使用同一脚本；只查代码时设 `SKIP_BUILD=1`（约 10 秒）。
 
 发布包只构建 arm64-v8a：
 
@@ -116,10 +118,10 @@ keystore 与密码必须离线备份；丢失后无法再发布可覆盖安装�
 
 发布步骤：
 
-1. 修改 `app/pubspec.yaml` 的版本名与 build number，两者都要递增（例如 `1.3.0+9` → `1.3.1+10`）。
+1. 修改 `app/pubspec.yaml` 的版本名与 build number，两者都要递增（例如 `1.4.0+10` → `1.4.1+11`）。
 2. 运行 `TARGET_PLATFORM=android-arm64 RELEASE_CERT_SHA256=<指纹> tools/check.sh`。
 3. 提交并推送 `main`：`jj bookmark set main -r @`，`jj git push --bookmark main`。
-4. 创建并推送 tag：`jj tag set v1.3.0 -r @`，`jj git push --tag v1.3.0`。
+4. 创建并推送 tag：`jj tag set v1.4.0 -r @`，`jj git push --tag v1.4.0`。
 5. `Release` 工作流（`.github/workflows/release.yml`）会用专用 keystore 构建 arm64 APK，上传 APK、`.sha256` 与 `update.json` 到对应 release。
 6. 工作流会校验 tag 与 `pubspec.yaml` 版本一致，并断言 APK 的签名证书等于 `RELEASE_CERT_SHA256`；任一项不符即失败，不会发布。
 
@@ -128,13 +130,13 @@ keystore 与密码必须离线备份；丢失后无法再发布可覆盖安装�
 ```json
 {
   "schemaVersion": 1,
-  "versionCode": 9,
-  "versionName": "1.3.0",
+  "versionCode": 10,
+  "versionName": "1.4.0",
   "minSdk": 24,
   "publishedAt": "2026-12-07T12:00:00Z",
   "notes": "更新说明",
   "apk": {
-    "url": "https://github.com/Qxy0happy/one-page-politics/releases/download/v1.3.0/one-page-politics-1.3.0.apk",
+    "url": "https://github.com/Qxy0happy/one-page-politics/releases/download/v1.4.0/one-page-politics-1.4.0.apk",
     "size": 20260000,
     "sha256": "<64 位十六进制>"
   }
@@ -172,12 +174,13 @@ tools/
 
 ## 版本与边界
 
-- 当前版本：`1.3.0+9`（release `v1.3.0`）；Android 7.0（API 24）及以上，仅 arm64-v8a。
+- 当前版本：`1.4.0+10`（release `v1.4.0`）；Android 7.0（API 24）及以上，仅 arm64-v8a。
 - 仅面向 Android 个人侧载；默认系统语音离线，DeepSeek 云语音需要网络；更新检查需要访问 GitHub，可在设置页关闭启动检查。
 - 知识点正文与题库随 APK 内置，不在应用内编辑；如需更正，修改 `app/assets/knowledge_points/` 或 `app/assets/exam_bank/` 并发布新版本。
-- 题库只按单题练习，不提供套卷模式、计时、自动计分或独立错题本；工具箱是静态方法资料。
+- 题库只按单题练习，不提供套卷模式、计时、自动计分或独立错题本；工具箱保留静态方法，并新增选择题技巧面板与抄材料技巧页两个离线工具。
 - 2026 材料分析题答案缺失，首版不收录（仅 1–33 选择题）。
 - v1.3.0 移除作战室、双计时器、学习遍数与套卷记录，旧数据不迁移；统计、清空与更新移到设置页。
+- v1.4.0 新增选择题技巧面板与抄材料技巧页；材料样例只有 2026 考研第 34 题一题，不进入题库，也不记录题目进度。
 - 应用内更新只下载完整 APK，不做字节级差分包；支持断点续传，不做后台下载、静默安装或系统级自动更新。
 - v1.2.0 起使用专用 release keystore。v1.1.0 及更早的 debug 签名版本无法覆盖升级，首次安装需要卸载；卸载会丢失本机进度、题目进度与音频缓存。
 - 不提供进度备份/恢复、云同步与多设备迁移；keystore 丢失后无法发布可覆盖安装的新版本。
@@ -189,3 +192,5 @@ tools/
 内置知识点整理自澄潇宇考研政治一页纸资料，仅供个人备考使用；内容版权归原作者。三份内置 Markdown 经用户确认后随公开仓库与 Release 发布。
 
 内置题库精选自 2003–2026 年真题及公开解析资料，按一页纸标准筛选、清洗 OCR 并重写解析摘要；原始 PDF/docx 只留在本地，不随仓库与 Release 发布。第三方解析原文版权归原作者；如需下架，删除对应真题并发布新版本，旧进度按真题 ID 忽略。
+
+抄材料技巧页的 2026 考研第 34 题材料样例摘自公开真题与《马克思恩格斯文集》第五卷，只作方法演示，不进入题库。

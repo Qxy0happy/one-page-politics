@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/toolbox_seed_data.dart';
 import '../models/toolbox_models.dart';
 import '../theme/app_theme.dart';
+import 'copy_material_page.dart';
 
 class Tab3ToolboxPage extends StatefulWidget {
   const Tab3ToolboxPage({super.key});
@@ -42,7 +43,7 @@ class _Tab3ToolboxPageState extends State<Tab3ToolboxPage> {
                 segments: const [
                   ButtonSegment(
                     value: 0,
-                    label: Text('选择题兵法'),
+                    label: Text('选择题技巧'),
                     icon: Icon(Icons.checklist),
                   ),
                   ButtonSegment(
@@ -199,6 +200,18 @@ class _Tab3ToolboxPageState extends State<Tab3ToolboxPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
       children: [
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.tonalIcon(
+            key: const Key('openCopyMaterialButton'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const CopyMaterialPage()),
+            ),
+            icon: const Icon(Icons.edit_note),
+            label: const Text('打开抄材料技巧'),
+          ),
+        ),
+        const SizedBox(height: 16),
         Text('十二＋一角度', style: theme.textTheme.titleLarge),
         Text('口诀：党理制度史文实诚人需环卫，再加“问题”', style: theme.textTheme.bodySmall),
         const SizedBox(height: 8),

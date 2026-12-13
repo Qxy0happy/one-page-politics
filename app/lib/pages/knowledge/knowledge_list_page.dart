@@ -12,6 +12,7 @@ import '../../services/knowledge_point_exporter.dart';
 import '../../services/knowledge_point_parser.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/knowledge_progress_banner.dart';
+import '../copy_material_page.dart';
 import '../settings_page.dart';
 import 'knowledge_detail_page.dart';
 
@@ -76,6 +77,7 @@ class KnowledgeListPage extends StatelessWidget {
                     key: const Key('knowledgeSeedError'),
                     message: provider.seedError!,
                   ),
+                const _CopyMaterialEntryCard(),
                 Expanded(child: _EmptyState(onImport: () => _import(context))),
               ],
             );
@@ -87,6 +89,7 @@ class KnowledgeListPage extends StatelessWidget {
                   key: const Key('knowledgeSeedError'),
                   message: provider.seedError!,
                 ),
+              const _CopyMaterialEntryCard(),
               _IndexPanel(provider: provider),
               _SearchPanel(provider: provider),
               _StatusFilterBar(provider: provider),
@@ -243,6 +246,33 @@ class KnowledgeListPage extends StatelessWidget {
       }
     }
     return sources;
+  }
+}
+
+class _CopyMaterialEntryCard extends StatelessWidget {
+  const _CopyMaterialEntryCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = AppColors.muted(Theme.of(context).brightness);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Card(
+        child: ListTile(
+          key: const Key('copyMaterialEntry'),
+          leading: const Icon(Icons.edit_note, color: AppColors.amber),
+          title: const Text('抄材料技巧'),
+          subtitle: Text(
+            '2026 真题样例 · 粘贴材料 · 四不抄与降重',
+            style: TextStyle(color: muted),
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const CopyMaterialPage()),
+          ),
+        ),
+      ),
+    );
   }
 }
 

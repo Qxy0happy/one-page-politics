@@ -155,6 +155,8 @@ void main() {
 
     await tester.pumpWidget(app(const KnowledgeListPage()));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('knowledgePoint-037')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('knowledgePoint-037')));
     await tester.pumpAndSettle();
 
@@ -539,6 +541,11 @@ void main() {
     expect(find.byKey(const Key('knowledgePoint-001')), findsNothing);
     expect(find.byKey(const Key('knowledgePoint-002')), findsOneWidget);
     expect(find.byKey(const Key('knowledgePoint-037')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('knowledgePoint-095')),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.byKey(const Key('knowledgePoint-095')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('knowledgeFilter-starred')));

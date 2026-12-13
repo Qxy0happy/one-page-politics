@@ -14,10 +14,10 @@
 - 单模块 Flutter Android 应用：Dart 包 `one_page_politics`，applicationId `com.qxyhappy.one_page_politics`，应用名「一页纸」。
 - 主学习内容是 **100 个知识点 / 53 个子知识点**（马原 36、史纲 58、其他 6），以三份 Markdown 随 APK 内置，首次启动自动导入；不需要用户从文件管理器导入。
 - 练习内容是 **208 道真题**（2003–2026，单选/多选），按年份拆成 `app/assets/exam_bank/YYYY.md`，启动时解析；不需要联网。
-- 三个 Tab：**知识点**（列表、详情、搜索、编号跳转、筛选、标星、已读/复习次数、朗读；AppBar 打开设置页）、**真题**（年份/科目/题型/状态/标签/映射筛选、答题判分、解析摘要与原文、单题进度与标星）、**工具箱**（选择题兵法、大题与抄材料等静态方法）。设置页集中知识点与题库统计、清空数据、版本与更新。
+- 三个 Tab：**知识点**（列表、详情、搜索、编号跳转、筛选、标星、已读/复习次数、朗读；顶部抄材料技巧入口卡；AppBar 打开设置页）、**真题**（年份/科目/题型/状态/标签/映射筛选、答题判分、解析摘要与原文、单题进度与标星、选择题技巧面板与墓碑词高亮）、**工具箱**（选择题技巧、大题与抄材料等静态方法；可进入抄材料技巧页）。设置页集中知识点与题库统计、清空数据、版本与更新。
 - 本地优先：知识点、题目进度与音频缓存都在本机；默认系统 TTS 离线；可选 DeepSeek 云语音；应用内更新读取 GitHub Releases 的 `update.json`。
 - 仅 Android，API 24+；正式发布只构建 `arm64-v8a`，走侧载，不做 AAB、商店、iOS 或桌面端。
-- 当前版本 `1.3.0+9`。改版本时必须同时递增 versionName 与 build number，例如 `1.3.0+9` → `1.3.1+10`。
+- 当前版本 `1.4.0+10`。改版本时必须同时递增 versionName 与 build number，例如 `1.4.0+10` → `1.4.1+11`。
 
 ## Architecture & Data Flow
 
@@ -39,17 +39,17 @@
 
 **设置页**：`SettingsPage` 从知识点页 AppBar 打开，显示知识点统计与题库统计（总数、已做、正确率、错题、标星、知识点覆盖）、清空全部数据、版本与更新（手动检查、启动检查开关、Releases 入口）。清空数据两次确认，清空知识点进度与题目进度，保留内置知识库与题库。
 
-**工具箱**：`data/toolbox_seed_data.dart` 的静态内容，无网络与持久化依赖。
+**工具箱**：`data/toolbox_seed_data.dart` 的静态内容，无网络与持久化依赖；抄材料页与选择题技巧面板复用同一主题，规则集中在 `services/exam_technique_rules.dart`，不新增 Provider 或存储 schema。
 
 ## Key Directories
 
 | Path | Purpose |
 |---|---|
-| `app/lib/pages/` | 三个 Tab、设置页；`pages/knowledge/` 为知识点列表与详情，`pages/exam/` 为真题列表与答题详情 |
+| `app/lib/pages/` | 三个 Tab、设置页、抄材料技巧页；`pages/knowledge/` 为知识点列表与详情，`pages/exam/` 为真题列表与答题详情 |
 | `app/lib/providers/` | `KnowledgeProvider`、`ExamBankProvider`、`UpdateProvider`、`ThemeController` |
-| `app/lib/services/` | 知识点 seed/解析/存储/导入导出/朗读转换、题库解析/seed/进度存储、TTS、更新 |
+| `app/lib/services/` | 知识点 seed/解析/存储/导入导出/朗读转换、题库解析/seed/进度存储、选择题与抄材料规则、TTS、更新 |
 | `app/lib/models/` | `KnowledgePoint` / `KnowledgeSubPoint`、`KnowledgeProgress`、`ExamQuestion` / `ExamProgress`、`TtsEntry`、`UpdateManifest`、工具箱模型 |
-| `app/lib/widgets/` | TTS 面板、更新对话框、进度错误条 |
+| `app/lib/widgets/` | TTS 面板、更新对话框、进度错误条、选择题技巧面板 |
 | `app/lib/theme/` | `AppColors` 与 `buildAppTheme(Brightness)` |
 | `app/lib/data/` | 静态工具箱内容 |
 | `app/assets/knowledge_points/` | 内置课程正文：马原、史纲、其他三份 Markdown |
@@ -146,6 +146,9 @@ adb install -r app/build/app/outputs/flutter-apk/app-release.apk
 | `app/lib/models/update_manifest.dart` | 清单 schema 与字段校验 |
 | `app/lib/providers/update_provider.dart` | 24h 静默检查、进度、安装门控 |
 | `app/lib/pages/tab3_toolbox_page.dart` + `data/toolbox_seed_data.dart` | 静态工具箱内容 |
+| `app/lib/pages/copy_material_page.dart` | 抄材料技巧页：真题样例、粘贴分析、帽子/车轱辘模板 |
+| `app/lib/widgets/exam_technique_sheet.dart` | 真题答题页的选择题技巧底部面板 |
+| `app/lib/services/exam_technique_rules.dart` | 墓碑词匹配、最后设问、抄材料分析与模板生成（纯 Dart） |
 | `app/assets/knowledge_points/*.md` | 内置课程正文 |
 | `app/assets/exam_bank/*.md` | 内置题库（`index.md` + `YYYY.md`） |
 | `app/pubspec.yaml` / `app/analysis_options.yaml` | 版本、依赖、lint |
@@ -170,7 +173,7 @@ adb install -r app/build/app/outputs/flutter-apk/app-release.apk
 
 ## Testing & QA
 
-- 框架：仅 `flutter_test`；现有 28 个测试文件、233 个测试。没有 `integration_test/`、golden、mockito、`dart_test.yaml` 或覆盖率门槛。
+- 框架：仅 `flutter_test`；现有 31 个测试文件、257 个测试。没有 `integration_test/`、golden、mockito、`dart_test.yaml` 或覆盖率门槛。
 - 目录：测试名与被测模块对应（`knowledge_point_parser_test.dart`、`knowledge_provider_test.dart`、`knowledge_seed_test.dart`、`tts_service_test.dart` 等）；共享 fixture 放 `app/test/support/`。
 - 常用模式：
   - `SharedPreferences.setMockInitialValues({...})` 后 `await SharedPreferences.getInstance()`。

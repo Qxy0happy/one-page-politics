@@ -1,12 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/exam_question.dart';
 import '../../providers/exam_bank_provider.dart';
 import '../../providers/knowledge_provider.dart';
+import '../../services/exam_technique_rules.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/exam_technique_sheet.dart';
 import '../knowledge/knowledge_detail_page.dart';
 
 class ExamQuestionPage extends StatefulWidget {
@@ -21,6 +25,7 @@ class ExamQuestionPage extends StatefulWidget {
 class _ExamQuestionPageState extends State<ExamQuestionPage> {
   Set<String> _selected = {};
   var _submitted = false;
+  var _highlightTechniques = false;
 
   @override
   void initState() {
@@ -62,6 +67,61 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
     });
   }
 
+  void _showTombstoneDetail(TombstoneMatch match) {
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) {
+        final theme = Theme.of(context);
+        final muted = AppColors.muted(theme.brightness);
+        return SafeArea(
+          top: false,
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+            children: [
+              Text('墓碑词：${match.word}', style: theme.textTheme.headlineSmall),
+              const SizedBox(height: 4),
+              Text(
+                '同一词可能属于多个类别，全部列出；最终以设问、主体与材料为准。',
+                style: TextStyle(fontSize: 12, color: muted, height: 1.5),
+              ),
+              const SizedBox(height: 12),
+              for (final category in match.categories)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          category.name,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '处理：${category.strategy}',
+                          style: const TextStyle(fontSize: 14, height: 1.5),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '边界：${category.boundary}',
+                          style: const TextStyle(fontSize: 13, height: 1.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ExamBankProvider>();
@@ -77,6 +137,18 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
       appBar: AppBar(
         title: Text(question.id),
         actions: [
+          IconButton(
+            key: const Key('examTechniqueButton'),
+            tooltip: '选择题技巧',
+            onPressed: () => showExamTechniqueSheet(
+              context,
+              question: question,
+              highlight: _highlightTechniques,
+              onHighlightChanged: (value) =>
+                  setState(() => _highlightTechniques = value),
+            ),
+            icon: const Icon(Icons.lightbulb_outline),
+          ),
           IconButton(
             key: const Key('examQuestionStar'),
             tooltip: starred ? '取消标星' : '标星',
@@ -118,10 +190,19 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
             ],
           ),
           const SizedBox(height: 16),
-          Text(
-            question.stem,
-            style: const TextStyle(fontSize: 16, height: 1.6),
-          ),
+          if (_highlightTechniques)
+            _HighlightedText(
+              text: question.stem,
+              textKey: const Key('examQuestionStem'),
+              style: const TextStyle(fontSize: 16, height: 1.6),
+              onTap: _showTombstoneDetail,
+            )
+          else
+            Text(
+              question.stem,
+              key: const Key('examQuestionStem'),
+              style: const TextStyle(fontSize: 16, height: 1.6),
+            ),
           const SizedBox(height: 16),
           for (final option in question.options)
             _OptionTile(
@@ -130,6 +211,8 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
               selected: _selected.contains(option.label),
               submitted: submitted,
               correct: question.answer.contains(option.label),
+              highlight: _highlightTechniques,
+              onTombstoneTap: _showTombstoneDetail,
               onTap: submitted ? null : () => _toggle(option.label),
             ),
           const SizedBox(height: 8),
@@ -198,13 +281,15 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
   }
 }
 
-class _OptionTile extends StatelessWidget {
+class _OptionTile extends StatefulWidget {
   const _OptionTile({
     required this.option,
     required this.multiple,
     required this.selected,
     required this.submitted,
     required this.correct,
+    required this.highlight,
+    required this.onTombstoneTap,
     this.onTap,
   });
 
@@ -213,75 +298,203 @@ class _OptionTile extends StatelessWidget {
   final bool selected;
   final bool submitted;
   final bool correct;
+  final bool highlight;
+  final ValueChanged<TombstoneMatch> onTombstoneTap;
   final VoidCallback? onTap;
 
   @override
+  State<_OptionTile> createState() => _OptionTileState();
+}
+
+class _OptionTileState extends State<_OptionTile> {
+  final _textRenderKey = GlobalKey();
+
+  void _handleTapUp(Offset globalPosition) {
+    final render = _textRenderKey.currentContext?.findRenderObject();
+    if (render is RenderParagraph) {
+      final local = render.globalToLocal(globalPosition);
+      if (render.size.contains(local)) {
+        final position = render.getPositionForOffset(local);
+        final prefixLength = '${widget.option.label}. '.length;
+        final offset = position.offset - prefixLength;
+        if (offset >= 0) {
+          for (final match in findTombstoneMatches(widget.option.text)) {
+            if (offset >= match.start && offset < match.end) {
+              widget.onTombstoneTap(match);
+              return;
+            }
+          }
+        }
+      }
+    }
+    widget.onTap?.call();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final option = widget.option;
     final brightness = Theme.of(context).brightness;
     final muted = AppColors.muted(brightness);
     var border = muted.withValues(alpha: 0.25);
     Color? background;
     IconData icon;
     Color iconColor;
-    if (submitted) {
-      if (correct) {
+    if (widget.submitted) {
+      if (widget.correct) {
         border = AppColors.green;
         background = AppColors.green.withValues(alpha: 0.10);
         icon = Icons.check_circle;
         iconColor = AppColors.green;
-      } else if (selected) {
+      } else if (widget.selected) {
         border = AppColors.red;
         background = AppColors.red.withValues(alpha: 0.10);
         icon = Icons.cancel;
         iconColor = AppColors.red;
       } else {
-        icon = multiple
+        icon = widget.multiple
             ? Icons.check_box_outline_blank
             : Icons.radio_button_unchecked;
         iconColor = muted;
       }
     } else {
-      if (selected) {
+      if (widget.selected) {
         border = AppColors.blue;
         background = AppColors.blue.withValues(alpha: 0.10);
       }
-      icon = multiple
-          ? (selected ? Icons.check_box : Icons.check_box_outline_blank)
-          : (selected
+      icon = widget.multiple
+          ? (widget.selected ? Icons.check_box : Icons.check_box_outline_blank)
+          : (widget.selected
                 ? Icons.radio_button_checked
                 : Icons.radio_button_unchecked);
-      iconColor = selected ? AppColors.blue : muted;
+      iconColor = widget.selected ? AppColors.blue : muted;
     }
+
+    final content = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: iconColor),
+          const SizedBox(width: 10),
+          Expanded(
+            child: KeyedSubtree(
+              key: Key('examOptionText-${option.label}'),
+              child: widget.highlight
+                  ? _HighlightedText(
+                      prefix: '${option.label}. ',
+                      text: option.text,
+                      textKey: _textRenderKey,
+                      style: const TextStyle(fontSize: 15, height: 1.5),
+                      onTap: widget.onTombstoneTap,
+                    )
+                  : Text(
+                      '${option.label}. ${option.text}',
+                      style: const TextStyle(fontSize: 15, height: 1.5),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: background ?? AppColors.card(brightness),
         borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: border),
-            ),
-            child: Row(
-              children: [
-                Icon(icon, size: 20, color: iconColor),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '${option.label}. ${option.text}',
-                    style: const TextStyle(fontSize: 15, height: 1.5),
-                  ),
-                ),
-              ],
-            ),
+        child: widget.highlight
+            ? GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: widget.onTap == null
+                    ? null
+                    : (details) => _handleTapUp(details.globalPosition),
+                child: content,
+              )
+            : InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: widget.onTap,
+                child: content,
+              ),
+      ),
+    );
+  }
+}
+
+class _HighlightedText extends StatefulWidget {
+  const _HighlightedText({
+    required this.text,
+    required this.style,
+    required this.onTap,
+    this.prefix = '',
+    this.textKey,
+  });
+
+  final String text;
+  final String prefix;
+  final TextStyle? style;
+  final ValueChanged<TombstoneMatch> onTap;
+  final Key? textKey;
+
+  @override
+  State<_HighlightedText> createState() => _HighlightedTextState();
+}
+
+class _HighlightedTextState extends State<_HighlightedText> {
+  final _recognizers = <TapGestureRecognizer>[];
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
+
+  void _disposeRecognizers() {
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _disposeRecognizers();
+    final spans = <InlineSpan>[];
+    if (widget.prefix.isNotEmpty) {
+      spans.add(TextSpan(text: widget.prefix));
+    }
+    final text = widget.text;
+    final matches = findTombstoneMatches(text);
+    var cursor = 0;
+    for (final match in matches) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, match.start)));
+      }
+      final recognizer = TapGestureRecognizer()
+        ..onTap = () => widget.onTap(match);
+      _recognizers.add(recognizer);
+      spans.add(
+        TextSpan(
+          text: text.substring(match.start, match.end),
+          recognizer: recognizer,
+          style: TextStyle(
+            backgroundColor: AppColors.amber.withValues(alpha: 0.32),
+            decoration: TextDecoration.underline,
+            decorationColor: AppColors.amber,
+            fontWeight: FontWeight.w600,
           ),
         ),
-      ),
+      );
+      cursor = match.end;
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor)));
+    }
+    return Text.rich(
+      TextSpan(style: widget.style, children: spans),
+      key: widget.textKey,
     );
   }
 }

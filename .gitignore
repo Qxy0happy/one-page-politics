@@ -64,5 +64,8 @@ learning-records/
 lessons/
 reference/
 
+# Local agent skills (kept locally, never published)
+.agents/
+
 # Kotlin compiler session metadata
 **/.kotlin/
