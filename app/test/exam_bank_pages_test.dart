@@ -198,4 +198,24 @@ void main() {
 
     expect(find.textContaining('2025-17'), findsOneWidget);
   });
+
+  testWidgets('上滑后摘要与筛选移出，AppBar 保持', (tester) async {
+    tester.view.physicalSize = const Size(500, 320);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final provider = await _loadedProvider();
+    await tester.pumpWidget(_app(provider));
+    await tester.pumpAndSettle();
+
+    final summary = find.textContaining('正确率', skipOffstage: false);
+    expect(tester.getTopLeft(summary).dy, greaterThan(0));
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -200));
+    await tester.pumpAndSettle();
+
+    expect(tester.getBottomLeft(summary).dy, lessThan(0));
+    expect(find.text('真题'), findsOneWidget);
+  });
 }

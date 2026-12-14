@@ -165,7 +165,7 @@ void main() {
     expect(find.text('p.18'), findsOneWidget);
   });
 
-  testWidgets('索引显示计算出的知识点、子知识点与分科计数', (tester) async {
+  testWidgets('索引摘要显示知识点与子知识点计数', (tester) async {
     await provider.importFiles(const [
       KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
       KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
@@ -175,12 +175,37 @@ void main() {
     await tester.pumpWidget(app(const KnowledgeListPage()));
     await tester.pumpAndSettle();
 
-    String value(String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
-    expect(value('knowledgeIndexPointsValue'), '4');
-    expect(value('knowledgeIndexSubPointsValue'), '3');
-    expect(value('knowledgeSubjectCount-mayuan'), '2');
-    expect(value('knowledgeSubjectCount-shigang'), '1');
-    expect(value('knowledgeSubjectCount-qita'), '1');
+    expect(
+      tester.widget<Text>(find.byKey(const Key('knowledgeIndexSummary'))).data,
+      '4 知识点 · 3 子知识点',
+    );
+  });
+
+  testWidgets('上滑后头部移出，AppBar 保持', (tester) async {
+    tester.view.physicalSize = const Size(500, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+    await tester.pumpWidget(app(const KnowledgeListPage()));
+    await tester.pumpAndSettle();
+
+    final summary = find.byKey(
+      const Key('knowledgeIndexSummary'),
+      skipOffstage: false,
+    );
+    expect(tester.getTopLeft(summary).dy, greaterThan(0));
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -200));
+    await tester.pumpAndSettle();
+
+    expect(tester.getBottomLeft(summary).dy, lessThan(0));
+    expect(find.text('知识点'), findsOneWidget);
   });
 
   testWidgets('一次导入多份文件先预览后确认并提示计数', (tester) async {
@@ -404,35 +429,6 @@ void main() {
     expect(top, inInclusiveRange(0, 599));
   });
 
-  testWidgets('编号跳转打开知识点，非法或不存在编号给出提示', (tester) async {
-    await provider.importFiles(const [
-      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
-      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
-      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
-    ]);
-    await tester.pumpWidget(app(const KnowledgeListPage()));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byKey(const Key('knowledgeJumpField')), '037');
-    await tester.tap(find.byKey(const Key('knowledgeJumpButton')));
-    await tester.pumpAndSettle();
-    expect(find.text('知识点 037'), findsOneWidget);
-    expect(find.text('037 · 史纲整体脉络'), findsOneWidget);
-
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byKey(const Key('knowledgeJumpField')), '999');
-    await tester.tap(find.byKey(const Key('knowledgeJumpButton')));
-    await tester.pumpAndSettle();
-    expect(find.text('没有编号为 999 的知识点'), findsOneWidget);
-
-    await tester.enterText(find.byKey(const Key('knowledgeJumpField')), '1');
-    await tester.tap(find.byKey(const Key('knowledgeJumpButton')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('请输入 3 位'), findsOneWidget);
-  });
-
   testWidgets('打开详情标记已读并只计一次复习，重建与换主题不重复', (tester) async {
     await provider.importMarkdown(
       fileName: 'review.md',
@@ -571,7 +567,7 @@ void main() {
     expect(find.text('没有匹配的知识点'), findsOneWidget);
   });
 
-  testWidgets('筛选状态下编号跳转与子知识点搜索定位仍有效', (tester) async {
+  testWidgets('筛选状态下子知识点搜索定位仍有效', (tester) async {
     await provider.importFiles(const [
       KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
       KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
@@ -586,14 +582,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('knowledgePoint-001')), findsNothing);
 
-    await tester.enterText(find.byKey(const Key('knowledgeJumpField')), '001');
-    await tester.tap(find.byKey(const Key('knowledgeJumpButton')));
-    await tester.pumpAndSettle();
-    expect(find.text('知识点 001'), findsOneWidget);
-    expect(provider.progressFor('001').reviewCount, 2);
-
-    await tester.pageBack();
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('knowledgeFilter-all')));
     await tester.pumpAndSettle();
     await tester.enterText(

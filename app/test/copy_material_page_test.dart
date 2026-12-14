@@ -56,29 +56,15 @@ void main() {
     );
   }
 
-  testWidgets('空状态也显示抄材料入口并打开样例页', (tester) async {
+  testWidgets('知识点页空状态不再显示抄材料入口', (tester) async {
     await tester.pumpWidget(app(const KnowledgeListPage()));
     await tester.pumpAndSettle();
 
     expect(find.text('还没有知识点'), findsOneWidget);
-    expect(find.byKey(const Key('copyMaterialEntry')), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('copyMaterialEntry')));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(CopyMaterialPage), findsOneWidget);
-    expect(find.text('抄材料技巧'), findsOneWidget);
-    expect(find.text('2026 考研'), findsOneWidget);
-    expect(find.text('第 34 题'), findsOneWidget);
-    expect(find.text('马原'), findsOneWidget);
-    expect(find.text('材料分析'), findsOneWidget);
+    expect(find.byKey(const Key('copyMaterialEntry')), findsNothing);
   });
 
   testWidgets('样例展示四不抄、定位、降重与可复制模板', (tester) async {
-    await provider.importMarkdown(
-      fileName: 'review.md',
-      text: sampleReviewMarkdown,
-    );
     final copied = <String>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -96,11 +82,7 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(app(const KnowledgeListPage()));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('copyMaterialEntry')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('copyMaterialEntry')));
+    await tester.pumpWidget(app(const CopyMaterialPage()));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('资本的技术构成与资本的价值构成之间存在密切联系'), findsOneWidget);

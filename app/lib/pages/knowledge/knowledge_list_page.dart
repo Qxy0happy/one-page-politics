@@ -12,7 +12,6 @@ import '../../services/knowledge_point_exporter.dart';
 import '../../services/knowledge_point_parser.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/knowledge_progress_banner.dart';
-import '../copy_material_page.dart';
 import '../settings_page.dart';
 import 'knowledge_detail_page.dart';
 
@@ -77,29 +76,31 @@ class KnowledgeListPage extends StatelessWidget {
                     key: const Key('knowledgeSeedError'),
                     message: provider.seedError!,
                   ),
-                const _CopyMaterialEntryCard(),
                 Expanded(child: _EmptyState(onImport: () => _import(context))),
               ],
             );
           }
-          return Column(
-            children: [
+          return CustomScrollView(
+            slivers: [
               if (provider.seedError != null)
-                KnowledgeProgressErrorBanner(
-                  key: const Key('knowledgeSeedError'),
-                  message: provider.seedError!,
+                SliverToBoxAdapter(
+                  child: KnowledgeProgressErrorBanner(
+                    key: const Key('knowledgeSeedError'),
+                    message: provider.seedError!,
+                  ),
                 ),
-              const _CopyMaterialEntryCard(),
-              _IndexPanel(provider: provider),
-              _SearchPanel(provider: provider),
-              _StatusFilterBar(provider: provider),
-              _FilterBar(provider: provider),
+              SliverToBoxAdapter(child: _IndexSummary(provider: provider)),
+              SliverToBoxAdapter(child: _SearchPanel(provider: provider)),
+              SliverToBoxAdapter(child: _StatusFilterBar(provider: provider)),
+              SliverToBoxAdapter(child: _FilterBar(provider: provider)),
               if (provider.progressError != null)
-                KnowledgeProgressErrorBanner(
-                  key: const Key('knowledgeProgressError'),
-                  message: provider.progressError!,
+                SliverToBoxAdapter(
+                  child: KnowledgeProgressErrorBanner(
+                    key: const Key('knowledgeProgressError'),
+                    message: provider.progressError!,
+                  ),
                 ),
-              Expanded(child: _ResultList(provider: provider)),
+              _ResultSliver(provider: provider),
             ],
           );
         },
@@ -249,217 +250,50 @@ class KnowledgeListPage extends StatelessWidget {
   }
 }
 
-class _CopyMaterialEntryCard extends StatelessWidget {
-  const _CopyMaterialEntryCard();
+class _IndexSummary extends StatelessWidget {
+  const _IndexSummary({required this.provider});
+
+  final KnowledgeProvider provider;
 
   @override
   Widget build(BuildContext context) {
     final muted = AppColors.muted(Theme.of(context).brightness);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Card(
-        child: ListTile(
-          key: const Key('copyMaterialEntry'),
-          leading: const Icon(Icons.edit_note, color: AppColors.amber),
-          title: const Text('抄材料技巧'),
-          subtitle: Text(
-            '2026 真题样例 · 粘贴材料 · 四不抄与降重',
-            style: TextStyle(color: muted),
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const CopyMaterialPage()),
-          ),
-        ),
+      child: Text(
+        '${provider.totalCount} 知识点 · ${provider.totalSubPointCount} 子知识点',
+        key: const Key('knowledgeIndexSummary'),
+        style: TextStyle(fontSize: 12, color: muted),
       ),
     );
   }
 }
 
-class _IndexPanel extends StatelessWidget {
-  const _IndexPanel({required this.provider});
-
-  final KnowledgeProvider provider;
-
-  @override
-  Widget build(BuildContext context) {
-    final counts = provider.subjectCounts;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: Card(
-        key: const Key('knowledgeIndex'),
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: _IndexStat(
-                      label: '知识点',
-                      value: provider.totalCount,
-                      valueKey: const Key('knowledgeIndexPointsValue'),
-                    ),
-                  ),
-                  Expanded(
-                    child: _IndexStat(
-                      label: '子知识点',
-                      value: provider.totalSubPointCount,
-                      valueKey: const Key('knowledgeIndexSubPointsValue'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  for (final subject in KnowledgeSubject.values)
-                    Expanded(
-                      child: _IndexStat(
-                        label: subject.label,
-                        value: counts[subject] ?? 0,
-                        valueKey: Key('knowledgeSubjectCount-${subject.name}'),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _IndexStat extends StatelessWidget {
-  const _IndexStat({
-    required this.label,
-    required this.value,
-    required this.valueKey,
-  });
-
-  final String label;
-  final int value;
-  final Key valueKey;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = AppColors.muted(Theme.of(context).brightness);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '$value',
-          key: valueKey,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        Text(label, style: TextStyle(fontSize: 12, color: muted)),
-      ],
-    );
-  }
-}
-
-class _SearchPanel extends StatefulWidget {
+class _SearchPanel extends StatelessWidget {
   const _SearchPanel({required this.provider});
 
   final KnowledgeProvider provider;
 
   @override
-  State<_SearchPanel> createState() => _SearchPanelState();
-}
-
-class _SearchPanelState extends State<_SearchPanel> {
-  final _jump = TextEditingController();
-
-  @override
-  void dispose() {
-    _jump.dispose();
-    super.dispose();
-  }
-
-  void _jumpTo(BuildContext context) {
-    final raw = _jump.text.trim();
-    if (!RegExp(r'^\d{3}$').hasMatch(raw)) {
-      _feedback(context, '请输入 3 位知识点编号，如 001');
-      return;
-    }
-    final point = widget.provider.pointById(raw);
-    if (point == null) {
-      _feedback(context, '没有编号为 $raw 的知识点');
-      return;
-    }
-    _jump.clear();
-    FocusScope.of(context).unfocus();
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => KnowledgeDetailPage(point: point),
-      ),
-    );
-  }
-
-  void _feedback(BuildContext context, String message) {
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.clearSnackBars();
-    messenger.showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: Column(
-        children: [
-          TextField(
-            key: const Key('knowledgeSearchField'),
-            decoration: InputDecoration(
-              isDense: true,
-              prefixIcon: const Icon(Icons.search),
-              hintText: '搜索标题、正文或子知识点',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            onChanged: widget.provider.setQuery,
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('knowledgeJumpField'),
-                  controller: _jump,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: '输入编号跳转，如 001',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onSubmitted: (_) => _jumpTo(context),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                key: const Key('knowledgeJumpButton'),
-                tooltip: '跳转到知识点',
-                onPressed: () => _jumpTo(context),
-                icon: const Icon(Icons.arrow_forward),
-              ),
-            ],
-          ),
-        ],
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: TextField(
+        key: const Key('knowledgeSearchField'),
+        decoration: InputDecoration(
+          isDense: true,
+          prefixIcon: const Icon(Icons.search),
+          hintText: '搜索标题、正文或子知识点',
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        onChanged: provider.setQuery,
       ),
     );
   }
 }
 
-class _ResultList extends StatelessWidget {
-  const _ResultList({required this.provider});
+class _ResultSliver extends StatelessWidget {
+  const _ResultSliver({required this.provider});
 
   final KnowledgeProvider provider;
 
@@ -468,36 +302,46 @@ class _ResultList extends StatelessWidget {
     if (provider.query.trim().isNotEmpty) {
       final hits = provider.searchHits;
       if (hits.isEmpty) {
-        return const Center(child: Text('没有匹配的知识点'));
+        return const SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(child: Text('没有匹配的知识点')),
+        );
       }
-      return ListView.builder(
+      return SliverPadding(
         padding: const EdgeInsets.only(bottom: 16),
-        itemCount: hits.length,
-        itemBuilder: (context, index) {
-          final hit = hits[index];
-          return _SearchHitTile(
-            hit: hit,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (context) => KnowledgeDetailPage(
-                  point: hit.point,
-                  highlightSubPointId: hit.subPointId,
+        sliver: SliverList.builder(
+          itemCount: hits.length,
+          itemBuilder: (context, index) {
+            final hit = hits[index];
+            return _SearchHitTile(
+              hit: hit,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (context) => KnowledgeDetailPage(
+                    point: hit.point,
+                    highlightSubPointId: hit.subPointId,
+                  ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       );
     }
 
     final points = provider.filteredPoints;
     if (points.isEmpty) {
-      return const Center(child: Text('没有符合筛选的知识点'));
+      return const SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(child: Text('没有符合筛选的知识点')),
+      );
     }
-    return ListView.builder(
+    return SliverPadding(
       padding: const EdgeInsets.only(bottom: 16),
-      itemCount: points.length,
-      itemBuilder: (context, index) => _PointTile(point: points[index]),
+      sliver: SliverList.builder(
+        itemCount: points.length,
+        itemBuilder: (context, index) => _PointTile(point: points[index]),
+      ),
     );
   }
 }

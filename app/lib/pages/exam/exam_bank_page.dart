@@ -65,58 +65,79 @@ class _ExamBankPageState extends State<ExamBankPage> {
             tag: _tag,
           );
 
-          return Column(
-            children: [
-              _Summary(provider: provider),
-              _YearFilter(
-                years: years,
-                value: _year,
-                onChanged: (value) => setState(() => _year = value),
+          return CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(child: _Summary(provider: provider)),
+              SliverToBoxAdapter(
+                child: _YearFilter(
+                  years: years,
+                  value: _year,
+                  onChanged: (value) => setState(() => _year = value),
+                ),
               ),
-              _SubjectFilter(
-                value: _subject,
-                onChanged: (value) => setState(() => _subject = value),
+              SliverToBoxAdapter(
+                child: _SubjectFilter(
+                  value: _subject,
+                  onChanged: (value) => setState(() => _subject = value),
+                ),
               ),
-              _TypeFilter(
-                value: _type,
-                onChanged: (value) => setState(() => _type = value),
+              SliverToBoxAdapter(
+                child: _TypeFilter(
+                  value: _type,
+                  onChanged: (value) => setState(() => _type = value),
+                ),
               ),
-              _StatusFilterBar(
-                provider: provider,
-                value: _status,
-                onChanged: (value) => setState(() => _status = value),
+              SliverToBoxAdapter(
+                child: _StatusFilterBar(
+                  provider: provider,
+                  value: _status,
+                  onChanged: (value) => setState(() => _status = value),
+                ),
               ),
-              _MappingFilterBar(
-                provider: provider,
-                value: _mapping,
-                onChanged: (value) => setState(() => _mapping = value),
+              SliverToBoxAdapter(
+                child: _MappingFilterBar(
+                  provider: provider,
+                  value: _mapping,
+                  onChanged: (value) => setState(() => _mapping = value),
+                ),
               ),
-              _TagFilter(
-                tags: tags,
-                value: _tag,
-                onChanged: (value) => setState(() => _tag = value),
+              SliverToBoxAdapter(
+                child: _TagFilter(
+                  tags: tags,
+                  value: _tag,
+                  onChanged: (value) => setState(() => _tag = value),
+                ),
               ),
               if (provider.progressError != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                  child: Text(
-                    provider.progressError!,
-                    style: const TextStyle(color: AppColors.red, fontSize: 12),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                    child: Text(
+                      provider.progressError!,
+                      style: const TextStyle(
+                        color: AppColors.red,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                 ),
-              Expanded(
-                child: filtered.isEmpty
-                    ? const Center(child: Text('没有符合筛选的真题'))
-                    : ListView.builder(
-                        padding: const EdgeInsets.only(top: 4, bottom: 16),
-                        itemCount: filtered.length,
-                        itemBuilder: (context, index) => _QuestionTile(
-                          question: filtered[index],
-                          status: provider.statusFor(filtered[index].id),
-                          starred: provider.isStarred(filtered[index].id),
-                        ),
-                      ),
-              ),
+              if (filtered.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: Text('没有符合筛选的真题')),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 16),
+                  sliver: SliverList.builder(
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) => _QuestionTile(
+                      question: filtered[index],
+                      status: provider.statusFor(filtered[index].id),
+                      starred: provider.isStarred(filtered[index].id),
+                    ),
+                  ),
+                ),
             ],
           );
         },
