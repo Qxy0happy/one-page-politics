@@ -3,8 +3,8 @@ import 'package:flutter/foundation.dart';
 import '../models/exam_progress.dart';
 import '../models/exam_question.dart';
 import '../services/exam_bank_seed_service.dart';
-import '../services/exam_progress_storage.dart';
 import '../services/exam_question_parser.dart';
+import '../services/progress_persistence.dart';
 
 enum ExamStatusFilter { all, unseen, correct, wrong, starred }
 
@@ -30,26 +30,32 @@ extension ExamMappingFilterX on ExamMappingFilter {
 
 /// 题库与单题进度；解析失败时不暴露半套真题。
 class ExamBankProvider extends ChangeNotifier {
-  ExamBankProvider({required this.seedService, required this.progressStorage});
+  ExamBankProvider({
+    required this.seedService,
+    required ProgressStorage<ExamProgress> progressStorage,
+  }) : _progress = ProgressPersistence<ExamProgress>(
+         storage: progressStorage,
+         empty: (id) => ExamProgress(id: id),
+         label: '题目进度',
+       ) {
+    _progress.addListener(_onProgressChanged);
+  }
 
   final ExamBankSeedService seedService;
-  final ExamProgressStorage progressStorage;
+  final ProgressPersistence<ExamProgress> _progress;
 
   List<ExamQuestion> _questions = const [];
   List<ExamParseError> _errors = const [];
-  Map<String, ExamProgress> _progress = const {};
-  Future<void>? _progressWrite;
   bool _loading = true;
   String? _error;
-  String? _progressError;
 
   List<ExamQuestion> get questions => _questions;
   List<ExamParseError> get errors => _errors;
   bool get loading => _loading;
   String? get error => _error;
-  String? get progressError => _progressError;
+  String? get progressError => _progress.error;
 
-  ExamProgress progressFor(String id) => _progress[id] ?? ExamProgress(id: id);
+  ExamProgress progressFor(String id) => _progress.valueFor(id);
 
   ExamAnswerStatus statusFor(String id) => progressFor(id).status;
 
@@ -127,13 +133,7 @@ class ExamBankProvider extends ChangeNotifier {
   Future<void> load() async {
     _loading = true;
     notifyListeners();
-    try {
-      _progress = await progressStorage.load();
-      _progressError = null;
-    } catch (error) {
-      _progress = const {};
-      _progressError = '题目进度读取失败：$error';
-    }
+    await _progress.load();
     try {
       final result = await seedService.load();
       if (result.isValid) {
@@ -168,71 +168,30 @@ class ExamBankProvider extends ChangeNotifier {
     final normalized = [...selected]..sort();
     final correct = listEquals(normalized, question.answer);
     final current = progressFor(id);
-    _progress = {
-      ..._progress,
-      id: current.copyWith(
+    await _progress.put(
+      id,
+      current.copyWith(
         selected: normalized,
         correct: correct,
         wrongCount: correct ? current.wrongCount : current.wrongCount + 1,
         answeredAt: DateTime.now(),
       ),
-    };
-    notifyListeners();
-    await _persistProgress();
+    );
   }
 
-  Future<void> toggleStar(String id) async {
+  Future<void> toggleStar(String id) {
     final current = progressFor(id);
-    _progress = {..._progress, id: current.copyWith(starred: !current.starred)};
-    notifyListeners();
-    await _persistProgress();
+    return _progress.put(id, current.copyWith(starred: !current.starred));
   }
 
-  Future<void> clearProgress() {
-    _progress = const {};
-    notifyListeners();
-    final previous = _progressWrite;
-    final write =
-        (previous == null
-                ? Future<void>.value()
-                : previous.catchError((Object _) {}))
-            .then((_) => progressStorage.clear())
-            .then<void>(
-              (_) {
-                if (_progressError == null) return;
-                _progressError = null;
-                notifyListeners();
-              },
-              onError: (Object error) {
-                _progressError = '题目进度清空失败：$error';
-                notifyListeners();
-              },
-            );
-    _progressWrite = write;
-    return write;
-  }
+  Future<void> clearProgress() => _progress.clear();
 
-  /// 串行写入完整进度快照，避免快速连续操作互相覆盖；失败只暴露错误，不抛出。
-  Future<void> _persistProgress() {
-    final snapshot = Map<String, ExamProgress>.unmodifiable(_progress);
-    final previous = _progressWrite;
-    final write =
-        (previous == null
-                ? Future<void>.value()
-                : previous.catchError((Object _) {}))
-            .then((_) => progressStorage.save(snapshot))
-            .then<void>(
-              (_) {
-                if (_progressError == null) return;
-                _progressError = null;
-                notifyListeners();
-              },
-              onError: (Object error) {
-                _progressError = '题目进度保存失败：$error';
-                notifyListeners();
-              },
-            );
-    _progressWrite = write;
-    return write;
+  void _onProgressChanged() => notifyListeners();
+
+  @override
+  void dispose() {
+    _progress.removeListener(_onProgressChanged);
+    _progress.dispose();
+    super.dispose();
   }
 }

@@ -1,7 +1,5 @@
-import 'dart:io';
-
 import 'package:one_page_politics/models/exam_progress.dart';
-import 'package:one_page_politics/services/exam_progress_storage.dart';
+import 'package:one_page_politics/services/progress_persistence.dart';
 
 String examBlock({
   String id = '2025-07',
@@ -37,10 +35,7 @@ String examFile({
   return [header, '', '> 来源：合成测试', '', ...blocks].join('\n');
 }
 
-class MemoryExamProgressStorage extends ExamProgressStorage {
-  MemoryExamProgressStorage()
-    : super(directory: () async => Directory.systemTemp);
-
+class MemoryExamProgressStorage implements ProgressStorage<ExamProgress> {
   Map<String, ExamProgress>? saved;
 
   @override

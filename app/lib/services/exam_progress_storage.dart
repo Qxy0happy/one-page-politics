@@ -4,6 +4,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../models/exam_progress.dart';
 import 'json_file_store.dart';
+import 'progress_persistence.dart';
 
 class ExamProgressStorageException implements Exception {
   ExamProgressStorageException(this.message);
@@ -15,7 +16,7 @@ class ExamProgressStorageException implements Exception {
 }
 
 /// 单题进度独立 JSON；不读写知识点进度或题库资产。
-class ExamProgressStorage {
+class ExamProgressStorage implements ProgressStorage<ExamProgress> {
   ExamProgressStorage({Future<Directory> Function()? directory})
     : _store = JsonFileStore<Map<String, ExamProgress>>(
         fileName: ExamProgressStorage.fileName,
@@ -51,11 +52,14 @@ class ExamProgressStorage {
   final JsonFileStore<Map<String, ExamProgress>> _store;
 
   /// 返回 ID → 进度；文件不存在时为空。孤儿进度（题库中没有的 ID）原样保留。
+  @override
   Future<Map<String, ExamProgress>> load() async =>
       await _store.load() ?? const {};
 
+  @override
   Future<void> save(Map<String, ExamProgress> progress) =>
       _store.save(progress);
 
+  @override
   Future<void> clear() => _store.clear();
 }

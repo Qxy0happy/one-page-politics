@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:one_page_politics/models/knowledge_point.dart';
 import 'package:one_page_politics/models/knowledge_progress.dart';
 import 'package:one_page_politics/services/knowledge_point_storage.dart';
-import 'package:one_page_politics/services/knowledge_progress_storage.dart';
+import 'package:one_page_politics/services/progress_persistence.dart';
 
 KnowledgePoint knowledgePoint({
   required String id,
@@ -270,10 +270,8 @@ class MemoryKnowledgeStorage extends KnowledgePointStorage {
 }
 
 /// 组件测试用的内存进度存储，行为与真实文件一致但不落盘。
-class MemoryKnowledgeProgressStorage extends KnowledgeProgressStorage {
-  MemoryKnowledgeProgressStorage()
-    : super(directory: () async => Directory.systemTemp);
-
+class MemoryKnowledgeProgressStorage
+    implements ProgressStorage<KnowledgeProgress> {
   Map<String, KnowledgeProgress>? saved;
 
   @override
@@ -291,10 +289,8 @@ class MemoryKnowledgeProgressStorage extends KnowledgeProgressStorage {
 }
 
 /// 进度写入必定失败，用于验证保存错误被 Provider 捕获并暴露。
-class FailingKnowledgeProgressStorage extends KnowledgeProgressStorage {
-  FailingKnowledgeProgressStorage()
-    : super(directory: () async => Directory.systemTemp);
-
+class FailingKnowledgeProgressStorage
+    implements ProgressStorage<KnowledgeProgress> {
   @override
   Future<Map<String, KnowledgeProgress>> load() async => const {};
 

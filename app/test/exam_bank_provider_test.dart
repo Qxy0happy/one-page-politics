@@ -1,12 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_page_politics/models/exam_progress.dart';
 import 'package:one_page_politics/models/exam_question.dart';
 import 'package:one_page_politics/providers/exam_bank_provider.dart';
 import 'package:one_page_politics/services/exam_bank_seed_service.dart';
-import 'package:one_page_politics/services/exam_progress_storage.dart';
+import 'package:one_page_politics/services/progress_persistence.dart';
 
 import 'support/exam_fixtures.dart';
 
@@ -37,7 +36,7 @@ Map<String, String> _mixedAssets() => {
 
 ExamBankProvider _provider(
   Map<String, String> assets, {
-  ExamProgressStorage? progressStorage,
+  ProgressStorage<ExamProgress>? progressStorage,
 }) {
   return ExamBankProvider(
     seedService: ExamBankSeedService(
@@ -52,9 +51,7 @@ ExamBankProvider _provider(
 }
 
 /// 首次写入被闸门挂起，用于验证并发操作按顺序落盘。
-class _GatedStorage extends ExamProgressStorage {
-  _GatedStorage() : super(directory: () async => Directory.systemTemp);
-
+class _GatedStorage implements ProgressStorage<ExamProgress> {
   final Completer<void> gate = Completer<void>();
   Map<String, ExamProgress>? saved;
   int saveCalls = 0;
