@@ -425,3 +425,31 @@ adb install -r <artifacts>/one-page-1.2.4-x64.apk
 - 模拟器 10 项交互全部通过；空状态入口、多选文案与同词多类别由 Widget 测试覆盖。
 - 验收包为 debug 签名的 x86_64 release APK；正式 arm64 包由 Release 工作流用专用 keystore 构建并断言签名。
 - 未验证：真机 TTS 音频听感、系统安装器与签名覆盖安装（本轮未改 TTS 与更新逻辑）。
+
+## 折叠头部与入口精简验收（2026-12-14，UI 提交 48ee38da，Android 模拟器）
+
+本节验收知识点页与真题页的折叠头部及抄材料入口调整；验收包为 UI 提交 `48ee38da` 的 debug 构建（`1.4.0+10`），正式发版仅将版本号升至 `1.4.1+11`。截图保存在仓库外 `~/.cache/one-page-kp-notes/artifacts/v1.4.1-*.png`。
+
+### 环境与产物
+
+| 字段 | 值 |
+|---|---|
+| 设备 | AVD `medium_phone`，Android 16 / SDK 36，x86_64，1080×2400，无窗口模式 |
+| 应用 | `com.qxyhappy.one_page_politics` 1.4.0（versionCode 10），debug APK |
+| 截图 | `~/.cache/one-page-kp-notes/artifacts/v1.4.1-*.png` |
+
+### 检查项与结果
+
+| # | 检查项 | 操作 | 结果 | 证据 |
+|---|---|---|---|---|
+| 1 | 知识点页顶部 | 冷启动查看知识点页顶部 | 通过：无「抄材料技巧」入口卡；显示 `100 知识点 · 53 子知识点`；搜索单行；状态/科目两行筛选；首屏可见 7 条知识点 | `v1.4.1-knowledge-top.png` |
+| 2 | 知识点页折叠 | 上滑知识点列表 | 通过：统计、搜索、筛选全部移出；AppBar「知识点」常驻；列表铺满屏幕 | `v1.4.1-knowledge-scrolled.png` |
+| 3 | 真题页折叠 | 切到真题 Tab 并上滑 | 通过：摘要与六行筛选全部移出；AppBar「真题」常驻 | `v1.4.1-exam-top.png`、`v1.4.1-exam-scrolled.png` |
+| 4 | 工具箱入口 | 工具箱 → 大题与抄材料 → 打开抄材料技巧 | 通过：样例页正常打开，返回正常 | `v1.4.1-toolbox-big.png`、`v1.4.1-copy-material.png` |
+| 5 | 滚回顶部 | 在知识点页下滑回顶 | 通过：统计、搜索、筛选重新显示 | `v1.4.1-knowledge-top-return.png` |
+
+### 结论
+
+- 5 项全部通过；知识点页与真题页头部随滚动折叠，AppBar 常驻，入口精简符合预期。
+- 验收包为 debug 签名的 x86_64 包；正式 arm64 包由 Release 工作流用专用 keystore 构建并断言签名。
+- 未验证：真机 TTS 音频听感、系统安装器与签名覆盖安装（本轮未改 TTS 与更新逻辑）。

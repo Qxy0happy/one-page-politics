@@ -14,10 +14,10 @@
 - 单模块 Flutter Android 应用：Dart 包 `one_page_politics`，applicationId `com.qxyhappy.one_page_politics`，应用名「一页纸」。
 - 主学习内容是 **100 个知识点 / 53 个子知识点**（马原 36、史纲 58、其他 6），以三份 Markdown 随 APK 内置，首次启动自动导入；不需要用户从文件管理器导入。
 - 练习内容是 **208 道真题**（2003–2026，单选/多选），按年份拆成 `app/assets/exam_bank/YYYY.md`，启动时解析；不需要联网。
-- 三个 Tab：**知识点**（列表、详情、搜索、编号跳转、筛选、标星、已读/复习次数、朗读；顶部抄材料技巧入口卡；AppBar 打开设置页）、**真题**（年份/科目/题型/状态/标签/映射筛选、答题判分、解析摘要与原文、单题进度与标星、选择题技巧面板与墓碑词高亮）、**工具箱**（选择题技巧、大题与抄材料等静态方法；可进入抄材料技巧页）。设置页集中知识点与题库统计、清空数据、版本与更新。
+- 三个 Tab：**知识点**（列表、详情、搜索、筛选、标星、已读/复习次数、朗读；统计摘要、搜索与筛选随滚动折叠；AppBar 打开设置页）、**真题**（年份/科目/题型/状态/标签/映射筛选、答题判分、解析摘要与原文、单题进度与标星、选择题技巧面板与墓碑词高亮；摘要与筛选随滚动折叠）、**工具箱**（选择题技巧、大题与抄材料等静态方法；可进入抄材料技巧页）。设置页集中知识点与题库统计、清空数据、版本与更新。
 - 本地优先：知识点、题目进度与音频缓存都在本机；默认系统 TTS 离线；可选 DeepSeek 云语音；应用内更新读取 GitHub Releases 的 `update.json`。
 - 仅 Android，API 24+；正式发布只构建 `arm64-v8a`，走侧载，不做 AAB、商店、iOS 或桌面端。
-- 当前版本 `1.4.0+10`。改版本时必须同时递增 versionName 与 build number，例如 `1.4.0+10` → `1.4.1+11`。
+- 当前版本 `1.4.1+11`。改版本时必须同时递增 versionName 与 build number，例如 `1.4.1+11` → `1.4.2+12`。
 
 ## Architecture & Data Flow
 
@@ -138,7 +138,7 @@ adb install -r app/build/app/outputs/flutter-apk/app-release.apk
 | `app/lib/providers/exam_bank_provider.dart` | 真题、筛选、统计、答题、标星与知识点反链 |
 | `app/lib/pages/exam/` | 真题列表、筛选与答题详情 |
 | `app/lib/pages/settings_page.dart` | 统计、清空数据、版本与更新 |
-| `app/lib/pages/knowledge/` | 知识点列表、详情、搜索、跳转、导入/导出与进度反馈 |
+| `app/lib/pages/knowledge/` | 知识点列表、详情、搜索、导入/导出与进度反馈 |
 | `app/lib/services/tts_service.dart` | 播放状态机、暂停、降级与看门狗 |
 | `app/lib/services/tts_engine.dart` / `deepseek_tts_engine.dart` / `tts_audio_store.dart` | 系统/云 TTS 与原生音频通道 |
 | `app/lib/services/tts_service_factory.dart` | 按设置组装 TTS 后端 |
