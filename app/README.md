@@ -21,6 +21,7 @@
 - `ExamBankSeedService` 读取资产，`ExamQuestionParser` 严格解析（错误带文件与行号），`ExamBankProvider` 暴露筛选、统计、`answer`、`toggleStar`、`clearProgress` 与 `questionsForPoint`。
 - 进度只写 `exam_progress.json`：`{schemaVersion: 1, items: {questionId: {selected, correct, wrongCount, starred, answeredAt}}}`；无作答记录=未做，标星但未作答仍为未做；已作答时 `correct` 为真/假表示做对/做错；移除真题的旧进度忽略。
 - 清空数据只清知识点进度与题目进度，内置知识库与题库保留；知识点详情显示相关真题，未映射题仍可浏览与练习。
+- 真题答题页可从入口列表左右滑动切换相邻真题：从真题 Tab 进入使用当前筛选结果快照，从知识点「相关真题」进入使用该列表；向下一道仅在当前题已作答后可用（重做中按未作答），向上一道始终可滑；首尾不循环；本次访问保留未提交选项、重做状态、技巧高亮、解析展开与滚动位置，不持久化。
 
 ## 知识点内容
 

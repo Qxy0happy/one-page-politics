@@ -218,4 +218,37 @@ void main() {
     expect(tester.getBottomLeft(summary).dy, lessThan(0));
     expect(find.text('真题'), findsOneWidget);
   });
+
+  testWidgets('答题使筛选不再命中时仍按进入时快照切换', (tester) async {
+    final provider = await _loadedProvider();
+    await tester.pumpWidget(_app(provider));
+    await tester.pumpAndSettle();
+
+    final unseen = find.byKey(const Key('examStatusFilter-unseen'));
+    await tester.ensureVisible(unseen);
+    await tester.tap(unseen);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2025-07'), findsOneWidget);
+
+    await tester.tap(find.textContaining('2025-07'));
+    await tester.pumpAndSettle();
+
+    final optionC = find.text('C. 选项 C');
+    await tester.ensureVisible(optionC);
+    await tester.tap(optionC);
+    await tester.pump();
+    final submit = find.text('提交答案');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(provider.statusFor('2025-07'), ExamAnswerStatus.correct);
+
+    await tester.fling(
+      find.byKey(const Key('examQuestionPager')),
+      const Offset(-400, 0),
+      1500,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2025-17'), findsOneWidget);
+  });
 }

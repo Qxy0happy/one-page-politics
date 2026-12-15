@@ -53,7 +53,7 @@ void main() {
       ],
       child: MaterialApp(
         theme: buildAppTheme(Brightness.light),
-        home: ExamQuestionPage(question: question),
+        home: ExamQuestionPage(questions: [question]),
       ),
     );
   }

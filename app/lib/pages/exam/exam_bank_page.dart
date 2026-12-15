@@ -133,6 +133,8 @@ class _ExamBankPageState extends State<ExamBankPage> {
                     itemCount: filtered.length,
                     itemBuilder: (context, index) => _QuestionTile(
                       question: filtered[index],
+                      sequence: filtered,
+                      index: index,
                       status: provider.statusFor(filtered[index].id),
                       starred: provider.isStarred(filtered[index].id),
                     ),
@@ -401,11 +403,15 @@ class _TagFilter extends StatelessWidget {
 class _QuestionTile extends StatelessWidget {
   const _QuestionTile({
     required this.question,
+    required this.sequence,
+    required this.index,
     required this.status,
     required this.starred,
   });
 
   final ExamQuestion question;
+  final List<ExamQuestion> sequence;
+  final int index;
   final ExamAnswerStatus status;
   final bool starred;
 
@@ -419,7 +425,8 @@ class _QuestionTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (context) => ExamQuestionPage(question: question),
+            builder: (context) =>
+                ExamQuestionPage(questions: sequence, initialIndex: index),
           ),
         ),
         child: Padding(

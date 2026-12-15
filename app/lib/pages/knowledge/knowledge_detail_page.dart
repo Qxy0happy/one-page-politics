@@ -150,7 +150,7 @@ class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
                 ),
               ),
               const SizedBox(height: 8),
-              for (final question in related)
+              for (final (index, question) in related.indexed)
                 Card(
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
@@ -166,7 +166,10 @@ class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => ExamQuestionPage(question: question),
+                        builder: (_) => ExamQuestionPage(
+                          questions: related,
+                          initialIndex: index,
+                        ),
                       ),
                     ),
                   ),

@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/exam_progress.dart';
 import '../../models/exam_question.dart';
 import '../../providers/exam_bank_provider.dart';
 import '../../providers/knowledge_provider.dart';
@@ -14,56 +15,116 @@ import '../../widgets/exam_technique_sheet.dart';
 import '../knowledge/knowledge_detail_page.dart';
 
 class ExamQuestionPage extends StatefulWidget {
-  const ExamQuestionPage({super.key, required this.question});
+  const ExamQuestionPage({
+    super.key,
+    required this.questions,
+    this.initialIndex = 0,
+  }) : assert(questions.length > 0),
+       assert(initialIndex >= 0 && initialIndex < questions.length);
 
-  final ExamQuestion question;
+  final List<ExamQuestion> questions;
+  final int initialIndex;
 
   @override
   State<ExamQuestionPage> createState() => _ExamQuestionPageState();
 }
 
 class _ExamQuestionPageState extends State<ExamQuestionPage> {
-  Set<String> _selected = {};
-  var _submitted = false;
-  var _highlightTechniques = false;
+  late final PageController _pageController;
+  late final _SwipeLockPhysics _swipePhysics;
+  late int _currentIndex;
+  final Map<String, _QuestionSessionState> _sessions = {};
+  var _swipeHintShown = false;
+  String? _hintQuestionId;
 
   @override
   void initState() {
     super.initState();
-    final progress = context.read<ExamBankProvider>().progressFor(
-      widget.question.id,
-    );
-    _selected = progress.selected.toSet();
-    _submitted = progress.isAnswered;
+    _currentIndex = widget.initialIndex;
+    _pageController = PageController(initialPage: widget.initialIndex);
+    _swipePhysics = _SwipeLockPhysics(_maxAllowedPage);
   }
 
-  void _toggle(String label) {
-    if (_submitted) return;
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  int _maxAllowedPage() {
+    final question = widget.questions[_currentIndex];
+    final session = _sessions[question.id];
+    if (session?.submitted ?? false) {
+      return widget.questions.length - 1;
+    }
+    return _currentIndex;
+  }
+
+  _QuestionSessionState _sessionFor(
+    ExamQuestion question,
+    ExamBankProvider provider,
+  ) {
+    return _sessions.putIfAbsent(question.id, () {
+      final progress = provider.progressFor(question.id);
+      return _QuestionSessionState(
+        selected: progress.selected.toSet(),
+        submitted: progress.isAnswered,
+      );
+    });
+  }
+
+  void _toggleOption(
+    ExamQuestion question,
+    _QuestionSessionState session,
+    String label,
+  ) {
+    if (session.submitted) return;
     setState(() {
-      if (widget.question.type == ExamType.single) {
-        _selected = {label};
-      } else if (_selected.contains(label)) {
-        _selected.remove(label);
+      if (question.type == ExamType.single) {
+        session.selected = {label};
+      } else if (session.selected.contains(label)) {
+        session.selected.remove(label);
       } else {
-        _selected.add(label);
+        session.selected.add(label);
       }
     });
   }
 
-  Future<void> _submit() async {
-    if (_selected.isEmpty) return;
+  Future<void> _submit(
+    ExamQuestion question,
+    _QuestionSessionState session,
+  ) async {
+    if (session.selected.isEmpty) return;
     await context.read<ExamBankProvider>().answer(
-      widget.question.id,
-      _selected.toList(),
+      question.id,
+      session.selected.toList(),
     );
     if (!mounted) return;
-    setState(() => _submitted = true);
+    final showHint = !_swipeHintShown && widget.questions.length > 1;
+    setState(() {
+      session.submitted = true;
+      if (showHint) {
+        _swipeHintShown = true;
+        _hintQuestionId = question.id;
+      }
+    });
   }
 
-  void _redo() {
+  void _redo(ExamQuestion question, _QuestionSessionState session) {
     setState(() {
-      _submitted = false;
-      _selected = {};
+      session.submitted = false;
+      session.selected = {};
+      if (_hintQuestionId == question.id) {
+        _hintQuestionId = null;
+      }
+    });
+  }
+
+  void _handlePageChanged(int index) {
+    if (index == _currentIndex) return;
+    setState(() {
+      _currentIndex = index;
+      _hintQuestionId = null;
     });
   }
 
@@ -126,12 +187,10 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
   Widget build(BuildContext context) {
     final provider = context.watch<ExamBankProvider>();
     final knowledge = context.watch<KnowledgeProvider>();
-    final progress = provider.progressFor(widget.question.id);
+    final question = widget.questions[_currentIndex];
+    final session = _sessionFor(question, provider);
+    final progress = provider.progressFor(question.id);
     final starred = progress.starred;
-    final submitted = _submitted;
-    final correct = progress.correct;
-    final multiple = widget.question.type == ExamType.multiple;
-    final question = widget.question;
 
     return Scaffold(
       appBar: AppBar(
@@ -143,9 +202,9 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
             onPressed: () => showExamTechniqueSheet(
               context,
               question: question,
-              highlight: _highlightTechniques,
+              highlight: session.highlightTechniques,
               onHighlightChanged: (value) =>
-                  setState(() => _highlightTechniques = value),
+                  setState(() => session.highlightTechniques = value),
             ),
             icon: const Icon(Icons.lightbulb_outline),
           ),
@@ -160,124 +219,200 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _Tag(text: '${question.year} 年'),
-              _Tag(text: question.subject.label),
-              _Tag(text: question.type.label),
-              if (question.kpIds.isEmpty)
-                const _Tag(text: '未归类')
-              else
-                for (final kpId in question.kpIds)
-                  _KnowledgeChip(
-                    id: kpId,
-                    onPressed: () {
-                      final point = knowledge.pointById(kpId);
-                      if (point == null) return;
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => KnowledgeDetailPage(point: point),
-                        ),
-                      );
-                    },
-                  ),
-              for (final tag in question.tags) _Tag(text: tag),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (_highlightTechniques)
-            _HighlightedText(
-              text: question.stem,
-              textKey: const Key('examQuestionStem'),
-              style: const TextStyle(fontSize: 16, height: 1.6),
-              onTap: _showTombstoneDetail,
-            )
-          else
-            Text(
-              question.stem,
-              key: const Key('examQuestionStem'),
-              style: const TextStyle(fontSize: 16, height: 1.6),
-            ),
-          const SizedBox(height: 16),
-          for (final option in question.options)
-            _OptionTile(
-              option: option,
-              multiple: multiple,
-              selected: _selected.contains(option.label),
-              submitted: submitted,
-              correct: question.answer.contains(option.label),
-              highlight: _highlightTechniques,
-              onTombstoneTap: _showTombstoneDetail,
-              onTap: submitted ? null : () => _toggle(option.label),
-            ),
-          const SizedBox(height: 8),
-          if (!submitted)
-            FilledButton(
-              onPressed: _selected.isEmpty ? null : () => unawaited(_submit()),
-              child: const Text('提交答案'),
-            )
-          else ...[
-            Row(
-              children: [
-                Expanded(child: _FeedbackCard(correct: correct)),
-                const SizedBox(width: 8),
-                TextButton(onPressed: _redo, child: const Text('重做')),
-              ],
-            ),
-            if (progress.wrongCount > 0) ...[
-              const SizedBox(height: 8),
-              Text(
-                '累计答错 ${progress.wrongCount} 次',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppColors.muted(Theme.of(context).brightness),
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            _AnswerCard(answer: question.answer.join()),
-            const SizedBox(height: 12),
-            _SectionCard(
-              title: '解析摘要',
-              child: Text(
-                question.summary,
-                style: const TextStyle(fontSize: 15, height: 1.6),
-              ),
-            ),
-            if (question.analysis.trim().isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Card(
-                child: ExpansionTile(
-                  title: const Text('解析原文'),
-                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      question.analysis,
-                      style: const TextStyle(fontSize: 14, height: 1.6),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-          const SizedBox(height: 16),
-          Text(
-            '来源：${question.source}',
-            style: TextStyle(
-              fontSize: 12,
-              color: AppColors.muted(Theme.of(context).brightness),
-              height: 1.5,
-            ),
-          ),
-        ],
+      body: PageView.builder(
+        key: const Key('examQuestionPager'),
+        controller: _pageController,
+        physics: _swipePhysics,
+        onPageChanged: _handlePageChanged,
+        itemCount: widget.questions.length,
+        itemBuilder: (context, index) {
+          final pageQuestion = widget.questions[index];
+          final pageSession = _sessionFor(pageQuestion, provider);
+          return _buildQuestionBody(
+            context,
+            question: pageQuestion,
+            session: pageSession,
+            progress: provider.progressFor(pageQuestion.id),
+            knowledge: knowledge,
+          );
+        },
       ),
     );
+  }
+
+  Widget _buildQuestionBody(
+    BuildContext context, {
+    required ExamQuestion question,
+    required _QuestionSessionState session,
+    required ExamProgress progress,
+    required KnowledgeProvider knowledge,
+  }) {
+    final theme = Theme.of(context);
+    final muted = AppColors.muted(theme.brightness);
+    final submitted = session.submitted;
+    final correct = progress.correct;
+    final multiple = question.type == ExamType.multiple;
+
+    return ListView(
+      key: PageStorageKey<String>('examQuestionScroll-${question.id}'),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _Tag(text: '${question.year} 年'),
+            _Tag(text: question.subject.label),
+            _Tag(text: question.type.label),
+            if (question.kpIds.isEmpty)
+              const _Tag(text: '未归类')
+            else
+              for (final kpId in question.kpIds)
+                _KnowledgeChip(
+                  id: kpId,
+                  onPressed: () {
+                    final point = knowledge.pointById(kpId);
+                    if (point == null) return;
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => KnowledgeDetailPage(point: point),
+                      ),
+                    );
+                  },
+                ),
+            for (final tag in question.tags) _Tag(text: tag),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (session.highlightTechniques)
+          _HighlightedText(
+            text: question.stem,
+            textKey: const Key('examQuestionStem'),
+            style: const TextStyle(fontSize: 16, height: 1.6),
+            onTap: _showTombstoneDetail,
+          )
+        else
+          Text(
+            question.stem,
+            key: const Key('examQuestionStem'),
+            style: const TextStyle(fontSize: 16, height: 1.6),
+          ),
+        const SizedBox(height: 16),
+        for (final option in question.options)
+          _OptionTile(
+            option: option,
+            multiple: multiple,
+            selected: session.selected.contains(option.label),
+            submitted: submitted,
+            correct: question.answer.contains(option.label),
+            highlight: session.highlightTechniques,
+            onTombstoneTap: _showTombstoneDetail,
+            onTap: submitted
+                ? null
+                : () => _toggleOption(question, session, option.label),
+          ),
+        const SizedBox(height: 8),
+        if (!submitted)
+          FilledButton(
+            onPressed: session.selected.isEmpty
+                ? null
+                : () => unawaited(_submit(question, session)),
+            child: const Text('提交答案'),
+          )
+        else ...[
+          Row(
+            children: [
+              Expanded(child: _FeedbackCard(correct: correct)),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: () => _redo(question, session),
+                child: const Text('重做'),
+              ),
+            ],
+          ),
+          if (progress.wrongCount > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              '累计答错 ${progress.wrongCount} 次',
+              style: TextStyle(fontSize: 12, color: muted),
+            ),
+          ],
+          if (_hintQuestionId == question.id) ...[
+            const SizedBox(height: 8),
+            Text(
+              '左右滑动切换题目',
+              key: const Key('examSwipeHint'),
+              style: TextStyle(fontSize: 12, color: muted, height: 1.5),
+            ),
+          ],
+          const SizedBox(height: 12),
+          _AnswerCard(answer: question.answer.join()),
+          const SizedBox(height: 12),
+          _SectionCard(
+            title: '解析摘要',
+            child: Text(
+              question.summary,
+              style: const TextStyle(fontSize: 15, height: 1.6),
+            ),
+          ),
+          if (question.analysis.trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: ExpansionTile(
+                // Flutter 3.50 的 ExpansionTile 按最近的 PageStorageKey 找槽位；
+                // 自带 key 以免与 ListView 的滚动偏移共用同一槽位。
+                key: PageStorageKey<String>('examAnalysis-${question.id}'),
+                title: const Text('解析原文'),
+                initiallyExpanded: session.analysisExpanded,
+                onExpansionChanged: (value) => session.analysisExpanded = value,
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    question.analysis,
+                    style: const TextStyle(fontSize: 14, height: 1.6),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+        const SizedBox(height: 16),
+        Text(
+          '来源：${question.source}',
+          style: TextStyle(fontSize: 12, color: muted, height: 1.5),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuestionSessionState {
+  _QuestionSessionState({required this.selected, required this.submitted});
+
+  Set<String> selected;
+  bool submitted;
+  bool highlightTechniques = false;
+  bool analysisExpanded = false;
+}
+
+class _SwipeLockPhysics extends ClampingScrollPhysics {
+  const _SwipeLockPhysics(this.maxPage, {super.parent});
+
+  final int Function() maxPage;
+
+  @override
+  _SwipeLockPhysics applyTo(ScrollPhysics? ancestor) {
+    return _SwipeLockPhysics(maxPage, parent: buildParent(ancestor));
+  }
+
+  @override
+  double applyBoundaryConditions(ScrollMetrics position, double value) {
+    final maxOffset = maxPage() * position.viewportDimension;
+    if (value > maxOffset && position.pixels <= maxOffset) {
+      return value - maxOffset;
+    }
+    return super.applyBoundaryConditions(position, value);
   }
 }
 
