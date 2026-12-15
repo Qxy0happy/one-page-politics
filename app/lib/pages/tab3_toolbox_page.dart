@@ -5,6 +5,7 @@ import '../data/toolbox_seed_data.dart';
 import '../models/toolbox_models.dart';
 import '../theme/app_theme.dart';
 import 'copy_material_page.dart';
+import 'settings_page.dart';
 
 class Tab3ToolboxPage extends StatefulWidget {
   const Tab3ToolboxPage({super.key});
@@ -34,8 +35,24 @@ class _Tab3ToolboxPageState extends State<Tab3ToolboxPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-              child: Text('工具箱', style: theme.textTheme.headlineSmall),
+              padding: const EdgeInsets.fromLTRB(16, 4, 8, 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('工具箱', style: theme.textTheme.headlineSmall),
+                  ),
+                  IconButton(
+                    key: const Key('toolboxSettingsButton'),
+                    tooltip: '设置',
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SettingsPage(),
+                      ),
+                    ),
+                    icon: const Icon(Icons.settings_outlined),
+                  ),
+                ],
+              ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),

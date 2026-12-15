@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:one_page_politics/pages/exam/exam_bank_page.dart';
 import 'package:one_page_politics/pages/settings_page.dart';
 import 'package:one_page_politics/providers/exam_bank_provider.dart';
 import 'package:one_page_politics/providers/knowledge_provider.dart';
@@ -19,7 +20,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('显示统计、清空进度并清理遗留套卷记录', (tester) async {
-    SharedPreferences.setMockInitialValues({'update.checkOnLaunch': false});
+    SharedPreferences.setMockInitialValues({
+      'update.checkOnLaunch': false,
+      examSortPreferenceKey: ExamSort.yearAsc.name,
+    });
     final prefs = await SharedPreferences.getInstance();
     final knowledge = KnowledgeProvider(
       storage: MemoryKnowledgeStorage(),
@@ -93,5 +97,7 @@ void main() {
 
     expect(examBank.progressFor('2025-07').isAnswered, isFalse);
     expect(legacyDeleted, isTrue);
+
+    expect(prefs.getString(examSortPreferenceKey), ExamSort.yearAsc.name);
   });
 }

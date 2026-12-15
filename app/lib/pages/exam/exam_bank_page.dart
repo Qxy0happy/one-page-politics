@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/exam_progress.dart';
 import '../../models/exam_question.dart';
 import '../../providers/exam_bank_provider.dart';
 import '../../theme/app_theme.dart';
 import 'exam_question_page.dart';
+
+/// 真题列表排序偏好的 SharedPreferences 键，值为 [ExamSort.name]。
+const String examSortPreferenceKey = 'exam.sort';
 
 class ExamBankPage extends StatefulWidget {
   const ExamBankPage({super.key});
@@ -21,6 +27,33 @@ class _ExamBankPageState extends State<ExamBankPage> {
   var _status = ExamStatusFilter.all;
   var _mapping = ExamMappingFilter.all;
   String? _tag;
+  var _sort = ExamSort.yearDesc;
+  SharedPreferences? _prefs;
+  var _sortTouched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadSortPreference());
+  }
+
+  Future<void> _loadSortPreference() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    _prefs = prefs;
+    if (_sortTouched) return;
+    final saved = examSortFromName(prefs.getString(examSortPreferenceKey));
+    if (saved != _sort) setState(() => _sort = saved);
+  }
+
+  Future<void> _changeSort(ExamSort sort) async {
+    if (sort == _sort) return;
+    _sortTouched = true;
+    setState(() => _sort = sort);
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    _prefs = prefs;
+    await prefs.setString(examSortPreferenceKey, sort.name);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -63,11 +96,18 @@ class _ExamBankPageState extends State<ExamBankPage> {
             status: _status,
             mapping: _mapping,
             tag: _tag,
+            sort: _sort,
           );
 
           return CustomScrollView(
             slivers: [
-              SliverToBoxAdapter(child: _Summary(provider: provider)),
+              SliverToBoxAdapter(
+                child: _Summary(
+                  provider: provider,
+                  sort: _sort,
+                  onSortChanged: (sort) => unawaited(_changeSort(sort)),
+                ),
+              ),
               SliverToBoxAdapter(
                 child: _YearFilter(
                   years: years,
@@ -149,23 +189,73 @@ class _ExamBankPageState extends State<ExamBankPage> {
 }
 
 class _Summary extends StatelessWidget {
-  const _Summary({required this.provider});
+  const _Summary({
+    required this.provider,
+    required this.sort,
+    required this.onSortChanged,
+  });
 
   final ExamBankProvider provider;
+  final ExamSort sort;
+  final ValueChanged<ExamSort> onSortChanged;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = AppColors.muted(theme.brightness);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Text(
-          '共 ${provider.questions.length} 道 · 已做 ${provider.doneCount} · '
-          '正确率 ${(provider.accuracy * 100).round()}%',
-          style: TextStyle(
-            color: AppColors.muted(Theme.of(context).brightness),
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '共 ${provider.questions.length} 道 · 已做 ${provider.doneCount} · '
+              '正确率 ${(provider.accuracy * 100).round()}%',
+              style: TextStyle(color: muted),
+            ),
           ),
-        ),
+          PopupMenuButton<ExamSort>(
+            key: const Key('examSortButton'),
+            tooltip: '切换排序',
+            initialValue: sort,
+            onSelected: onSortChanged,
+            itemBuilder: (context) => [
+              for (final option in ExamSort.values)
+                PopupMenuItem<ExamSort>(
+                  key: Key('examSortOption-${option.name}'),
+                  value: option,
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 24,
+                        child: option == sort
+                            ? const Icon(Icons.check, size: 18)
+                            : null,
+                      ),
+                      Text(option.label),
+                    ],
+                  ),
+                ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '排序：${sort.label}',
+                    style: TextStyle(color: theme.colorScheme.primary),
+                  ),
+                  Icon(
+                    Icons.arrow_drop_down,
+                    size: 20,
+                    color: theme.colorScheme.primary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

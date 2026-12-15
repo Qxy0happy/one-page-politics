@@ -215,7 +215,7 @@ void main() {
       provider
           .filtered(mapping: ExamMappingFilter.unmapped)
           .map((question) => question.id),
-      ['2024-01', '2025-17'],
+      ['2025-17', '2024-01'],
     );
     expect(provider.filtered(tag: '史纲专题').map((question) => question.id), [
       '2025-17',
@@ -237,6 +237,85 @@ void main() {
     );
 
     expect(result.map((question) => question.id), ['2025-17']);
+  });
+
+  test('排序预设：年份方向、状态优先与组内顺序', () async {
+    final provider = _provider(_mixedAssets());
+    await provider.load();
+
+    expect(
+      provider.filtered(sort: ExamSort.yearDesc).map((question) => question.id),
+      ['2025-07', '2025-17', '2024-01'],
+    );
+    expect(
+      provider.filtered(sort: ExamSort.yearAsc).map((question) => question.id),
+      ['2024-01', '2025-07', '2025-17'],
+    );
+
+    await provider.answer('2025-07', ['A']);
+    expect(
+      provider
+          .filtered(sort: ExamSort.wrongFirst)
+          .map((question) => question.id),
+      ['2025-07', '2025-17', '2024-01'],
+    );
+    expect(
+      provider
+          .filtered(sort: ExamSort.unseenFirst)
+          .map((question) => question.id),
+      ['2025-17', '2024-01', '2025-07'],
+    );
+
+    await provider.toggleStar('2024-01');
+    expect(
+      provider
+          .filtered(sort: ExamSort.starredFirst)
+          .map((question) => question.id),
+      ['2024-01', '2025-07', '2025-17'],
+    );
+  });
+
+  test('错题优先同组按年份题号，不按错误次数', () async {
+    final provider = _provider(_mixedAssets());
+    await provider.load();
+    await provider.answer('2025-17', ['A']);
+    await provider.answer('2025-17', ['A']);
+    await provider.answer('2025-07', ['A']);
+
+    expect(provider.progressFor('2025-17').wrongCount, 2);
+    expect(
+      provider
+          .filtered(sort: ExamSort.wrongFirst)
+          .map((question) => question.id),
+      ['2025-07', '2025-17', '2024-01'],
+    );
+  });
+
+  test('筛选结果按排序预设重排', () async {
+    final provider = _provider(_mixedAssets());
+    await provider.load();
+
+    expect(
+      provider
+          .filtered(mapping: ExamMappingFilter.unmapped, sort: ExamSort.yearAsc)
+          .map((question) => question.id),
+      ['2024-01', '2025-17'],
+    );
+    expect(
+      provider
+          .filtered(
+            mapping: ExamMappingFilter.unmapped,
+            sort: ExamSort.yearDesc,
+          )
+          .map((question) => question.id),
+      ['2025-17', '2024-01'],
+    );
+  });
+
+  test('读取排序偏好时回退默认值', () {
+    expect(examSortFromName('yearAsc'), ExamSort.yearAsc);
+    expect(examSortFromName('unknown'), ExamSort.yearDesc);
+    expect(examSortFromName(null), ExamSort.yearDesc);
   });
 
   test('标星未作答仍为未做', () async {

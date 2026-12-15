@@ -14,7 +14,7 @@
 - 单模块 Flutter Android 应用：Dart 包 `one_page_politics`，applicationId `com.qxyhappy.one_page_politics`，应用名「一页纸」。
 - 主学习内容是 **100 个知识点 / 53 个子知识点**（马原 36、史纲 58、其他 6），以三份 Markdown 随 APK 内置，首次启动自动导入；不需要用户从文件管理器导入。
 - 练习内容是 **208 道真题**（2003–2026，单选/多选），按年份拆成 `app/assets/exam_bank/YYYY.md`，启动时解析；不需要联网。
-- 三个 Tab：**知识点**（列表、详情、搜索、筛选、标星、已读/复习次数、朗读；统计摘要、搜索与筛选随滚动折叠；AppBar 打开设置页）、**真题**（年份/科目/题型/状态/标签/映射筛选、答题判分、解析摘要与原文、单题进度与标星、选择题技巧面板与墓碑词高亮；摘要与筛选随滚动折叠）、**工具箱**（选择题技巧、大题与抄材料等静态方法；可进入抄材料技巧页）。设置页集中知识点与题库统计、清空数据、版本与更新。
+- 三个 Tab：**知识点**（列表、详情、搜索、筛选、标星、已读/复习次数、朗读；统计摘要、搜索与筛选随滚动折叠）、**真题**（年份/科目/题型/状态/标签/映射筛选，排序预设默认年份新→旧，答题判分，解析摘要与原文，单题进度与标星，选择题技巧面板与墓碑词高亮；摘要与筛选随滚动折叠）、**工具箱**（选择题技巧、大题与抄材料等静态方法；可进入抄材料技巧页；标题行右侧齿轮打开设置页）。设置页集中知识点与题库统计、清空数据、版本与更新。
 - 本地优先：知识点、题目进度与音频缓存都在本机；默认系统 TTS 离线；可选 DeepSeek 云语音；应用内更新读取 GitHub Releases 的 `update.json`。
 - 仅 Android，API 24+；正式发布只构建 `arm64-v8a`，走侧载，不做 AAB、商店、iOS 或桌面端。
 - 当前版本 `1.4.1+11`。改版本时必须同时递增 versionName 与 build number，例如 `1.4.1+11` → `1.4.2+12`。
@@ -31,13 +31,13 @@
 
 **题库链路**：`ExamBankSeedService` 读取 `app/assets/exam_bank/index.md` 列出的 `YYYY.md` → `ExamQuestionParser` 严格解析（错误带文件与行号）→ `ExamBankProvider`。真题 ID 为 `YYYY-NN`，每年一个 Markdown，与知识点资产同构；解析失败时不暴露半套真题。答题后 `answer` 记录最近选项，答错时 `wrongCount++`；`toggleStar`、`clearProgress` 与 `questionsForPoint` 分别服务标星、清空与知识点反链。
 
-**持久化**：`KnowledgePointStorage` 写 `knowledge_points.json`，`KnowledgeProgressStorage` 写 `knowledge_point_progress.json`，二者由 `services/json_file_store.dart` 做 `.tmp` → 旧文件改 `.bak` → 重命名，并从 `.bak` 恢复、把坏文件隔离为 `.corrupt-<epochMs>`。`ExamProgressStorage` 写 `exam_progress.json`，schema 为 `{schemaVersion: 1, items: {questionId: {selected, correct, wrongCount, starred, answeredAt}}}`，同样原子写入与损坏隔离；状态以 `answeredAt` 判定（无作答记录=未做；标星但未作答仍为未做），已作答时由 `correct` 区分做对/做错。旧 `exam_records.json` 不再读取，设置页清空数据时若存在会删除。`SharedPreferences` 存主题、seed 修订号、TTS 设置与更新缓存。DeepSeek API Key 明文存本机，禁止导出或写日志。
+**持久化**：`KnowledgePointStorage` 写 `knowledge_points.json`，`KnowledgeProgressStorage` 写 `knowledge_point_progress.json`，二者由 `services/json_file_store.dart` 做 `.tmp` → 旧文件改 `.bak` → 重命名，并从 `.bak` 恢复、把坏文件隔离为 `.corrupt-<epochMs>`。`ExamProgressStorage` 写 `exam_progress.json`，schema 为 `{schemaVersion: 1, items: {questionId: {selected, correct, wrongCount, starred, answeredAt}}}`，同样原子写入与损坏隔离；状态以 `answeredAt` 判定（无作答记录=未做；标星但未作答仍为未做），已作答时由 `correct` 区分做对/做错。旧 `exam_records.json` 不再读取，设置页清空数据时若存在会删除。`SharedPreferences` 存主题、seed 修订号、TTS 设置、更新缓存与真题排序偏好。DeepSeek API Key 明文存本机，禁止导出或写日志。
 
 **TTS**：知识点详情把标题与正文转成 `TtsEntry`（`services/knowledge_tts.dart`；图片占位跳过）→ `TtsSettings` → `createTtsService` 选择 `SystemTtsEngine`（flutter_tts）或 `DeepSeekTtsEngine`（HTTPS WAV，缓存键 `v2|voice|text`）。`TtsService` 用 generation 计数作废旧任务，60 秒看门狗，连续 3 次失败进入降级并停止。原生通道 `one_page_politics/tts_audio` 负责 AAC/M4A 编码（失败回退 WAV）与 `MediaPlayer` 播放。
 
 **更新**：`UpdateProvider` 启动静默检查（最多每 24 小时一次，可关）→ 下载到 `updates/`（Range 续传）→ 校验大小、SHA-256、包名、版本与签名 → FileProvider 调系统安装器。清单默认 GitHub Releases；本地联调可用 `--dart-define=UPDATE_MANIFEST_URL=...` 与 `ALLOW_INSECURE_UPDATE=true`，正式构建只接受 HTTPS。原生通道 `one_page_politics/update`。
 
-**设置页**：`SettingsPage` 从知识点页 AppBar 打开，显示知识点统计与题库统计（总数、已做、正确率、错题、标星、知识点覆盖）、清空全部数据、版本与更新（手动检查、启动检查开关、Releases 入口）。清空数据两次确认，清空知识点进度与题目进度，保留内置知识库与题库。
+**设置页**：`SettingsPage` 从工具箱标题行右侧齿轮打开，显示知识点统计与题库统计（总数、已做、正确率、错题、标星、知识点覆盖）、清空全部数据、版本与更新（手动检查、启动检查开关、Releases 入口）。清空数据两次确认，清空知识点进度与题目进度，保留内置知识库与题库。
 
 **工具箱**：`data/toolbox_seed_data.dart` 的静态内容，无网络与持久化依赖；抄材料页与选择题技巧面板复用同一主题，规则集中在 `services/exam_technique_rules.dart`，不新增 Provider 或存储 schema。
 

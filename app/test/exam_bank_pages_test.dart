@@ -9,6 +9,7 @@ import 'package:one_page_politics/services/exam_bank_seed_service.dart';
 import 'package:one_page_politics/services/knowledge_point_parser.dart';
 import 'package:one_page_politics/services/knowledge_seed_service.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/exam_fixtures.dart';
 import 'support/knowledge_fixtures.dart';
@@ -41,6 +42,57 @@ Future<ExamBankProvider> _loadedProvider() async {
   return provider;
 }
 
+Future<ExamBankProvider> _loadedSortableProvider() async {
+  final provider = ExamBankProvider(
+    seedService: ExamBankSeedService(
+      loadAsset: (key) async {
+        if (key == ExamBankSeedService.indexKey) {
+          return '# 题库索引\n\n- 2024.md\n- 2025.md\n';
+        }
+        if (key == '${ExamBankSeedService.assetDirectory}2024.md') {
+          return examFile(
+            header: '# 2024 真题 · 精选',
+            blocks: [
+              examBlock(
+                id: '2024-01',
+                metadata: '`单选` · `时政` · `未归类`',
+                source: '> 来源：2024 真题第 1 题',
+              ),
+            ],
+          );
+        }
+        if (key == '${ExamBankSeedService.assetDirectory}2025.md') {
+          return examFile(
+            blocks: [
+              examBlock(),
+              examBlock(
+                id: '2025-17',
+                metadata: '`多选` · `史纲` · `未归类` · `标签：史纲专题`',
+                answer: '> 答案：AB',
+              ),
+            ],
+          );
+        }
+        throw StateError('缺少 asset：$key');
+      },
+    ),
+    progressStorage: MemoryExamProgressStorage(),
+  );
+  await provider.load();
+  return provider;
+}
+
+void _useTallView(WidgetTester tester) {
+  tester.view.physicalSize = const Size(800, 1400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+double _topOf(WidgetTester tester, String id) {
+  return tester.getTopLeft(find.textContaining(id)).dy;
+}
+
 Widget _app(ExamBankProvider provider) {
   final knowledge = KnowledgeProvider(
     storage: MemoryKnowledgeStorage(),
@@ -58,6 +110,12 @@ Widget _app(ExamBankProvider provider) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('列表、科目筛选、答题与详情', (tester) async {
     final provider = await _loadedProvider();
     await tester.pumpWidget(_app(provider));
@@ -250,5 +308,103 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('2025-17'), findsOneWidget);
+  });
+
+  testWidgets('排序按钮默认年份新→旧，可切换并持久化', (tester) async {
+    _useTallView(tester);
+    final provider = await _loadedSortableProvider();
+    await tester.pumpWidget(_app(provider));
+    await tester.pumpAndSettle();
+
+    expect(find.text('排序：年份新→旧'), findsOneWidget);
+    expect(_topOf(tester, '2025-07'), lessThan(_topOf(tester, '2025-17')));
+    expect(_topOf(tester, '2025-17'), lessThan(_topOf(tester, '2024-01')));
+
+    await tester.tap(find.byKey(const Key('examSortButton')));
+    await tester.pumpAndSettle();
+    for (final sort in ExamSort.values) {
+      expect(find.byKey(Key('examSortOption-${sort.name}')), findsOneWidget);
+    }
+
+    await tester.tap(find.byKey(const Key('examSortOption-yearAsc')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('排序：年份旧→新'), findsOneWidget);
+    expect(_topOf(tester, '2024-01'), lessThan(_topOf(tester, '2025-07')));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(examSortPreferenceKey), ExamSort.yearAsc.name);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(_app(provider));
+    await tester.pumpAndSettle();
+    expect(find.text('排序：年份旧→新'), findsOneWidget);
+  });
+
+  testWidgets('已保存排序启动生效，无法识别时回退默认', (tester) async {
+    _useTallView(tester);
+    SharedPreferences.setMockInitialValues({
+      examSortPreferenceKey: ExamSort.yearAsc.name,
+    });
+    final provider = await _loadedSortableProvider();
+    await tester.pumpWidget(_app(provider));
+    await tester.pumpAndSettle();
+
+    expect(find.text('排序：年份旧→新'), findsOneWidget);
+    expect(_topOf(tester, '2024-01'), lessThan(_topOf(tester, '2025-07')));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    SharedPreferences.setMockInitialValues({examSortPreferenceKey: 'unknown'});
+    await tester.pumpWidget(_app(provider));
+    await tester.pumpAndSettle();
+    expect(find.text('排序：年份新→旧'), findsOneWidget);
+  });
+
+  testWidgets('筛选与排序结果成为答题页滑动序列', (tester) async {
+    _useTallView(tester);
+    final provider = await _loadedSortableProvider();
+    await tester.pumpWidget(_app(provider));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('examSortButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('examSortOption-yearAsc')));
+    await tester.pumpAndSettle();
+
+    final unmapped = find.byKey(const Key('examMappingFilter-unmapped'));
+    await tester.ensureVisible(unmapped);
+    await tester.tap(unmapped);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('2025-07'), findsNothing);
+    final firstCard = find.textContaining('2024-01');
+    await tester.ensureVisible(firstCard);
+    await tester.pumpAndSettle();
+    await tester.tap(firstCard);
+    await tester.pumpAndSettle();
+
+    final page = tester.widget<ExamQuestionPage>(find.byType(ExamQuestionPage));
+    expect(page.questions.map((question) => question.id), [
+      '2024-01',
+      '2025-17',
+    ]);
+    expect(page.initialIndex, 0);
+  });
+
+  testWidgets('状态排序随答题进度实时重排', (tester) async {
+    _useTallView(tester);
+    final provider = await _loadedSortableProvider();
+    await tester.pumpWidget(_app(provider));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('examSortButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('examSortOption-wrongFirst')));
+    await tester.pumpAndSettle();
+    expect(find.text('排序：错题优先'), findsOneWidget);
+
+    await provider.answer('2025-17', ['A']);
+    await tester.pumpAndSettle();
+
+    expect(_topOf(tester, '2025-17'), lessThan(_topOf(tester, '2025-07')));
   });
 }
