@@ -101,7 +101,7 @@ adb install -r app/build/app/outputs/flutter-apk/app-release.apk
 
 **VCS**：仓库有 `.jj/`，不要执行 Git 写操作，也不要用 `gh pr checkout`。子代理开工前先 `jj new`；`jj describe` 只改当前提交描述，直接在同一提交上编辑会改写共享基线。并行实现用 `~/.local/bin/jj-ws`，规程见 `skill://jj-ws`。GitHub 推送走 HTTPS；必要时先 `gh auth setup-git`。
 
-**Issue 与规格**：规格在 `.scratch/<feature>/spec.md`，issue 在 `.scratch/<feature>/issues/NN-<slug>.md`；triage 标签固定为 `needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。`.scratch/` 只留在本地。
+**Issue 与规格**：issue 在 GitHub Issues（使用 `gh` CLI）管理；规格文件保存在本地 `.scratch/<feature>/spec.md`（不入库）。triage 标签固定为 `needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。
 
 ## Code Conventions & Common Patterns
 
@@ -192,3 +192,17 @@ cd app && flutter test --coverage      # 生成 app/coverage/lcov.info，非门�
 
 - 交付前至少运行 `SKIP_BUILD=1 tools/check.sh`；推送或发布前运行完整 `tools/check.sh`。CI 的 `ci.yml` 在 push `main`/`device-tts-release` 与 PR 上调用同一脚本。
 - 真机/模拟器验收记录在 `app/docs/device-acceptance.md`；音频、系统 TTS、安装器与签名覆盖安装必须用真机确认，模拟器无音频，不能替代听感结论。
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in the repo's GitHub Issues (Qxy0happy/one-page-politics). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five canonical triage roles using the default label strings. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain.md`.
