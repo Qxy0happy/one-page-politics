@@ -89,7 +89,7 @@ void main() {
     await tester.tap(find.byKey(const Key('knowledgePoint-001')));
     await tester.pumpAndSettle();
 
-    expect(find.text('知识点 001'), findsOneWidget);
+    expect(find.text('知识点 001 · 1/1'), findsOneWidget);
     expect(find.text('001 · 马恩第一个无产阶级政党'), findsOneWidget);
     expect(find.text('马原'), findsOneWidget);
     expect(find.text('p.11'), findsOneWidget);
@@ -160,7 +160,7 @@ void main() {
     await tester.tap(find.byKey(const Key('knowledgePoint-037')));
     await tester.pumpAndSettle();
 
-    expect(find.text('知识点 037'), findsOneWidget);
+    expect(find.text('知识点 037 · 2/3'), findsOneWidget);
     expect(find.text('[图] 史纲整体脉络'), findsOneWidget);
     expect(find.text('p.18'), findsOneWidget);
   });
@@ -605,7 +605,14 @@ void main() {
     );
     final point = provider.pointById('001')!;
 
-    await tester.pumpWidget(app(KnowledgeDetailPage(point: point)));
+    await tester.pumpWidget(
+      app(
+        KnowledgeDetailPage(
+          points: provider.points,
+          initialIndex: provider.points.indexOf(point),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('相关真题'), findsOneWidget);
@@ -616,7 +623,142 @@ void main() {
     await tester.tap(find.byKey(const Key('examKnowledgeChip-001')));
     await tester.pumpAndSettle();
     expect(find.byType(KnowledgeDetailPage), findsOneWidget);
-    expect(find.text('知识点 001'), findsOneWidget);
+    expect(find.text('知识点 001 · 1/3'), findsOneWidget);
+    await _flingKnowledge(tester, -400);
+    expect(find.text('知识点 037 · 2/3'), findsOneWidget);
+  });
+
+  testWidgets('知识点详情左右滑动切换并逐点标记已读一次', (tester) async {
+    await provider.importMarkdown(
+      fileName: 'review.md',
+      text: sampleReviewMarkdown,
+    );
+    await tester.pumpWidget(app(const KnowledgeListPage()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('knowledgePoint-001')));
+    await tester.pumpAndSettle();
+    expect(find.text('知识点 001 · 1/3'), findsOneWidget);
+    expect(provider.progressFor('001').reviewCount, 1);
+
+    await _flingKnowledge(tester, -400);
+    expect(find.text('知识点 037 · 2/3'), findsOneWidget);
+    expect(find.text('037 · 史纲整体脉络'), findsOneWidget);
+    expect(provider.isRead('037'), isTrue);
+    expect(provider.progressFor('037').reviewCount, 1);
+
+    await tester.tap(find.byKey(const Key('knowledgeDetailStar')));
+    await tester.pumpAndSettle();
+    expect(provider.isStarred('037'), isTrue);
+    expect(provider.isStarred('001'), isFalse);
+
+    await _flingKnowledge(tester, 400);
+    expect(find.text('知识点 001 · 1/3'), findsOneWidget);
+    expect(provider.progressFor('001').reviewCount, 1);
+
+    await _flingKnowledge(tester, 400);
+    expect(find.text('知识点 001 · 1/3'), findsOneWidget);
+    await _flingKnowledge(tester, -400);
+    await _flingKnowledge(tester, -400);
+    expect(find.text('知识点 095 · 3/3'), findsOneWidget);
+    await _flingKnowledge(tester, -400);
+    expect(find.text('知识点 095 · 3/3'), findsOneWidget);
+  });
+
+  testWidgets('未读筛选入口滑动使用进入时快照', (tester) async {
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+    await tester.pumpWidget(app(const KnowledgeListPage()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('knowledgeFilter-unread')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('knowledgePoint-001')));
+    await tester.pumpAndSettle();
+    expect(find.text('知识点 001 · 1/4'), findsOneWidget);
+    expect(provider.isRead('001'), isTrue);
+
+    await _flingKnowledge(tester, -400);
+    expect(find.text('知识点 002 · 2/4'), findsOneWidget);
+    await _flingKnowledge(tester, 400);
+    expect(find.text('知识点 001 · 1/4'), findsOneWidget);
+    expect(provider.progressFor('001').reviewCount, 1);
+  });
+
+  testWidgets('搜索结果成为滑动序列且高亮只属于初始点子知识点', (tester) async {
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '马原.md', text: multiMayuanMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+    await tester.pumpWidget(app(const KnowledgeListPage()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('knowledgeSearchField')), '正文');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('knowledgeHit-001')), findsOneWidget);
+    expect(find.byKey(const Key('knowledgeHit-037')), findsOneWidget);
+    expect(find.byKey(const Key('knowledgeHit-095')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('knowledgeHit-001')));
+    await tester.pumpAndSettle();
+    expect(find.text('知识点 001 · 1/3'), findsOneWidget);
+    final highlighted = find.byKey(const ValueKey('knowledgeSubPoint-001.2'));
+    expect(tester.widget<Container>(highlighted).decoration, isNotNull);
+
+    await _flingKnowledge(tester, -400);
+    expect(find.text('知识点 037 · 2/3'), findsOneWidget);
+    await _flingKnowledge(tester, 400);
+    expect(find.text('知识点 001 · 1/3'), findsOneWidget);
+    expect(tester.widget<Container>(highlighted).decoration, isNotNull);
+  });
+
+  testWidgets('滑动切换后各知识点保留自己的滚动位置', (tester) async {
+    await provider.importFiles(const [
+      KnowledgeSourceFile(fileName: '长条目.md', text: longReviewMarkdown),
+      KnowledgeSourceFile(fileName: '史纲.md', text: multiShigangMarkdown),
+      KnowledgeSourceFile(fileName: '其他.md', text: multiQitaMarkdown),
+    ]);
+    await tester.pumpWidget(app(const KnowledgeListPage()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('knowledgePoint-001')));
+    await tester.pumpAndSettle();
+
+    final scrollView = find.byKey(
+      const PageStorageKey<String>('knowledgeDetailScroll-001'),
+    );
+    final scrollable = find.descendant(
+      of: scrollView,
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(scrollView, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    final offset = tester.state<ScrollableState>(scrollable).position.pixels;
+    expect(offset, greaterThan(0));
+
+    await _flingKnowledge(tester, -400);
+    await _flingKnowledge(tester, -400);
+    expect(find.text('知识点 095 · 3/3'), findsOneWidget);
+    await _flingKnowledge(tester, 400);
+    await _flingKnowledge(tester, 400);
+    expect(find.text('知识点 001 · 1/3'), findsOneWidget);
+    expect(
+      tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byKey(
+                const PageStorageKey<String>('knowledgeDetailScroll-001'),
+              ),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position
+          .pixels,
+      closeTo(offset, 1),
+    );
   });
 }
 
@@ -630,4 +772,13 @@ void _collectSpans(InlineSpan span, List<TextSpan> out) {
       }
     }
   }
+}
+
+Future<void> _flingKnowledge(WidgetTester tester, double dx) async {
+  await tester.fling(
+    find.byKey(const Key('knowledgeDetailPager')),
+    Offset(dx, 0),
+    1500,
+  );
+  await tester.pumpAndSettle();
 }

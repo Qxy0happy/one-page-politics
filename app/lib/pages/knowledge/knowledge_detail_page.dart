@@ -16,11 +16,14 @@ import '../exam/exam_question_page.dart';
 class KnowledgeDetailPage extends StatefulWidget {
   const KnowledgeDetailPage({
     super.key,
-    required this.point,
+    required this.points,
+    this.initialIndex = 0,
     this.highlightSubPointId,
-  });
+  }) : assert(points.length > 0),
+       assert(initialIndex >= 0 && initialIndex < points.length);
 
-  final KnowledgePoint point;
+  final List<KnowledgePoint> points;
+  final int initialIndex;
   final String? highlightSubPointId;
 
   @override
@@ -28,15 +31,17 @@ class KnowledgeDetailPage extends StatefulWidget {
 }
 
 class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
+  late final PageController _pageController;
+  late int _currentIndex;
+  final Set<String> _markedRead = {};
   final Map<String, GlobalKey> _highlightKeys = {};
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      unawaited(context.read<KnowledgeProvider>().markRead(widget.point.id));
-    });
+    _currentIndex = widget.initialIndex;
+    _pageController = PageController(initialPage: widget.initialIndex);
+    _markReadOnce(widget.points[widget.initialIndex].id);
     final subPointId = widget.highlightSubPointId;
     if (subPointId == null) return;
     final key = GlobalKey();
@@ -53,35 +58,52 @@ class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
     });
   }
 
-  void _openTts() {
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _markReadOnce(String id) {
+    if (!_markedRead.add(id)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(context.read<KnowledgeProvider>().markRead(id));
+    });
+  }
+
+  void _handlePageChanged(int index) {
+    if (index == _currentIndex) return;
+    setState(() => _currentIndex = index);
+    _markReadOnce(widget.points[index].id);
+  }
+
+  void _openTts(KnowledgePoint point) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => TtsSheet(items: [knowledgeTtsEntry(widget.point)]),
+      builder: (_) => TtsSheet(items: [knowledgeTtsEntry(point)]),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final point = widget.point;
-    final brightness = Theme.of(context).brightness;
-    final theme = Theme.of(context);
-    final muted = AppColors.muted(brightness);
+    final point = widget.points[_currentIndex];
     final provider = context.watch<KnowledgeProvider>();
     final progress = provider.progressFor(point.id);
     final starred = progress.isStarred;
-    final examBank = context.watch<ExamBankProvider>();
-    final related = examBank.questionsForPoint(point.id);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('知识点 ${point.id}'),
+        title: Text(
+          '知识点 ${point.id} · ${_currentIndex + 1}/${widget.points.length}',
+        ),
         actions: [
           IconButton(
             key: const Key('knowledgeDetailTts'),
             tooltip: '朗读',
-            onPressed: _openTts,
+            onPressed: () => _openTts(point),
             icon: const Icon(Icons.headphones_outlined),
           ),
           IconButton(
@@ -95,88 +117,125 @@ class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (provider.progressError != null)
-              KnowledgeProgressErrorBanner(
-                key: const Key('knowledgeDetailProgressError'),
-                message: provider.progressError!,
-              ),
+      body: PageView.builder(
+        key: const Key('knowledgeDetailPager'),
+        controller: _pageController,
+        onPageChanged: _handlePageChanged,
+        itemCount: widget.points.length,
+        itemBuilder: (context, index) {
+          final pagePoint = widget.points[index];
+          return _buildPointBody(
+            context,
+            point: pagePoint,
+            highlightSubPointId: index == widget.initialIndex
+                ? widget.highlightSubPointId
+                : null,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildPointBody(
+    BuildContext context, {
+    required KnowledgePoint point,
+    required String? highlightSubPointId,
+  }) {
+    final brightness = Theme.of(context).brightness;
+    final theme = Theme.of(context);
+    final muted = AppColors.muted(brightness);
+    final provider = context.watch<KnowledgeProvider>();
+    final progress = provider.progressFor(point.id);
+    final examBank = context.watch<ExamBankProvider>();
+    final related = examBank.questionsForPoint(point.id);
+
+    return SingleChildScrollView(
+      key: PageStorageKey<String>('knowledgeDetailScroll-${point.id}'),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (provider.progressError != null)
+            KnowledgeProgressErrorBanner(
+              key: const Key('knowledgeDetailProgressError'),
+              message: provider.progressError!,
+            ),
+          Text(
+            point.displayTitle,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _Tag(text: point.subject.label),
+              _Tag(text: point.pageLabel),
+              _Tag(text: progress.isRead ? '已读' : '未读'),
+              _Tag(text: '复习 ${progress.reviewCount} 次'),
+              if (point.subPoints.isNotEmpty)
+                _Tag(text: '子知识点 ${point.subPoints.length}'),
+            ],
+          ),
+          if (point.titleNote.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _NoteCard(label: '标题说明', text: point.titleNote),
+          ],
+          if (point.sourceNote.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _NoteCard(label: '原稿说明', text: point.sourceNote),
+          ],
+          const SizedBox(height: 16),
+          for (final paragraph in point.intro)
+            _paragraph(paragraph, brightness),
+          for (final subPoint in point.subPoints) ...[
+            const SizedBox(height: 12),
+            _subPoint(
+              subPoint,
+              brightness,
+              theme,
+              highlightSubPointId: highlightSubPointId,
+            ),
+          ],
+          if (point.intro.isEmpty && point.subPoints.isEmpty)
+            Text('（原稿此处无正文）', style: TextStyle(color: muted)),
+          if (related.isNotEmpty) ...[
+            const SizedBox(height: 24),
             Text(
-              point.displayTitle,
-              style: theme.textTheme.headlineSmall?.copyWith(
+              '相关真题',
+              style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _Tag(text: point.subject.label),
-                _Tag(text: point.pageLabel),
-                _Tag(text: progress.isRead ? '已读' : '未读'),
-                _Tag(text: '复习 ${progress.reviewCount} 次'),
-                if (point.subPoints.isNotEmpty)
-                  _Tag(text: '子知识点 ${point.subPoints.length}'),
-              ],
-            ),
-            if (point.titleNote.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              _NoteCard(label: '标题说明', text: point.titleNote),
-            ],
-            if (point.sourceNote.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _NoteCard(label: '原稿说明', text: point.sourceNote),
-            ],
-            const SizedBox(height: 16),
-            for (final paragraph in point.intro)
-              _paragraph(paragraph, brightness),
-            for (final subPoint in point.subPoints) ...[
-              const SizedBox(height: 12),
-              _subPoint(subPoint, brightness, theme),
-            ],
-            if (point.intro.isEmpty && point.subPoints.isEmpty)
-              Text('（原稿此处无正文）', style: TextStyle(color: muted)),
-            if (related.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              Text(
-                '相关真题',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              for (final (index, question) in related.indexed)
-                Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    title: Text(
-                      '${question.id} · ${question.subject.label} · '
-                      '${question.type.label}',
-                    ),
-                    subtitle: Text(
-                      question.stem,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ExamQuestionPage(
-                          questions: related,
-                          initialIndex: index,
-                        ),
+            const SizedBox(height: 8),
+            for (final (index, question) in related.indexed)
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  title: Text(
+                    '${question.id} · ${question.subject.label} · '
+                    '${question.type.label}',
+                  ),
+                  subtitle: Text(
+                    question.stem,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ExamQuestionPage(
+                        questions: related,
+                        initialIndex: index,
                       ),
                     ),
                   ),
                 ),
-            ],
+              ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -184,9 +243,10 @@ class _KnowledgeDetailPageState extends State<KnowledgeDetailPage> {
   Widget _subPoint(
     KnowledgeSubPoint subPoint,
     Brightness brightness,
-    ThemeData theme,
-  ) {
-    final highlighted = widget.highlightSubPointId == subPoint.id;
+    ThemeData theme, {
+    required String? highlightSubPointId,
+  }) {
+    final highlighted = highlightSubPointId == subPoint.id;
     return Container(
       key: ValueKey('knowledgeSubPoint-${subPoint.id}'),
       padding: highlighted ? const EdgeInsets.all(10) : EdgeInsets.zero,

@@ -271,11 +271,17 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
                 _KnowledgeChip(
                   id: kpId,
                   onPressed: () {
-                    final point = knowledge.pointById(kpId);
-                    if (point == null) return;
+                    final points = knowledge.points;
+                    final index = points.indexWhere(
+                      (candidate) => candidate.id == kpId,
+                    );
+                    if (index < 0) return;
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => KnowledgeDetailPage(point: point),
+                        builder: (_) => KnowledgeDetailPage(
+                          points: points,
+                          initialIndex: index,
+                        ),
                       ),
                     );
                   },

@@ -298,6 +298,7 @@ class _ResultSliver extends StatelessWidget {
           child: Center(child: Text('没有匹配的知识点')),
         );
       }
+      final points = [for (final hit in hits) hit.point];
       return SliverPadding(
         padding: const EdgeInsets.only(bottom: 16),
         sliver: SliverList.builder(
@@ -309,7 +310,8 @@ class _ResultSliver extends StatelessWidget {
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (context) => KnowledgeDetailPage(
-                    point: hit.point,
+                    points: points,
+                    initialIndex: index,
                     highlightSubPointId: hit.subPointId,
                   ),
                 ),
@@ -331,7 +333,8 @@ class _ResultSliver extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 16),
       sliver: SliverList.builder(
         itemCount: points.length,
-        itemBuilder: (context, index) => _PointTile(point: points[index]),
+        itemBuilder: (context, index) =>
+            _PointTile(point: points[index], points: points, index: index),
       ),
     );
   }
@@ -403,9 +406,15 @@ class _FilterBar extends StatelessWidget {
 }
 
 class _PointTile extends StatelessWidget {
-  const _PointTile({required this.point});
+  const _PointTile({
+    required this.point,
+    required this.points,
+    required this.index,
+  });
 
   final KnowledgePoint point;
+  final List<KnowledgePoint> points;
+  final int index;
 
   @override
   Widget build(BuildContext context) {
@@ -442,7 +451,8 @@ class _PointTile extends StatelessWidget {
         ),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (context) => KnowledgeDetailPage(point: point),
+            builder: (context) =>
+                KnowledgeDetailPage(points: points, initialIndex: index),
           ),
         ),
       ),
