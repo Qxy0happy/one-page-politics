@@ -9,6 +9,7 @@ import '../../models/exam_progress.dart';
 import '../../models/exam_question.dart';
 import '../../providers/exam_bank_provider.dart';
 import '../../providers/knowledge_provider.dart';
+import '../../services/exam_question_session.dart';
 import '../../services/exam_technique_rules.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/exam_technique_sheet.dart';
@@ -32,17 +33,20 @@ class ExamQuestionPage extends StatefulWidget {
 class _ExamQuestionPageState extends State<ExamQuestionPage> {
   late final PageController _pageController;
   late final _SwipeLockPhysics _swipePhysics;
-  late int _currentIndex;
-  final Map<String, _QuestionSessionState> _sessions = {};
-  var _swipeHintShown = false;
-  String? _hintQuestionId;
+  late final ExamQuestionSession _session;
 
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex;
+    final provider = context.read<ExamBankProvider>();
+    _session = ExamQuestionSession(
+      questions: widget.questions,
+      initialIndex: widget.initialIndex,
+      progressFor: provider.progressFor,
+      answer: provider.answer,
+    );
     _pageController = PageController(initialPage: widget.initialIndex);
-    _swipePhysics = _SwipeLockPhysics(_maxAllowedPage);
+    _swipePhysics = _SwipeLockPhysics(() => _session.maxAllowedPage);
   }
 
   @override
@@ -51,81 +55,23 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
     super.dispose();
   }
 
-  int _maxAllowedPage() {
-    final question = widget.questions[_currentIndex];
-    final session = _sessions[question.id];
-    if (session?.submitted ?? false) {
-      return widget.questions.length - 1;
-    }
-    return _currentIndex;
+  void _toggleOption(ExamQuestion question, String label) {
+    setState(() => _session.toggleOption(question.id, label));
   }
 
-  _QuestionSessionState _sessionFor(
-    ExamQuestion question,
-    ExamBankProvider provider,
-  ) {
-    return _sessions.putIfAbsent(question.id, () {
-      final progress = provider.progressFor(question.id);
-      return _QuestionSessionState(
-        selected: progress.selected.toSet(),
-        submitted: progress.isAnswered,
-      );
-    });
-  }
-
-  void _toggleOption(
-    ExamQuestion question,
-    _QuestionSessionState session,
-    String label,
-  ) {
-    if (session.submitted) return;
-    setState(() {
-      if (question.type == ExamType.single) {
-        session.selected = {label};
-      } else if (session.selected.contains(label)) {
-        session.selected.remove(label);
-      } else {
-        session.selected.add(label);
-      }
-    });
-  }
-
-  Future<void> _submit(
-    ExamQuestion question,
-    _QuestionSessionState session,
-  ) async {
-    if (session.selected.isEmpty) return;
-    await context.read<ExamBankProvider>().answer(
-      question.id,
-      session.selected.toList(),
-    );
+  Future<void> _submit(ExamQuestion question) async {
+    await _session.submit(question.id);
     if (!mounted) return;
-    final showHint = !_swipeHintShown && widget.questions.length > 1;
-    setState(() {
-      session.submitted = true;
-      if (showHint) {
-        _swipeHintShown = true;
-        _hintQuestionId = question.id;
-      }
-    });
+    setState(() {});
   }
 
-  void _redo(ExamQuestion question, _QuestionSessionState session) {
-    setState(() {
-      session.submitted = false;
-      session.selected = {};
-      if (_hintQuestionId == question.id) {
-        _hintQuestionId = null;
-      }
-    });
+  void _redo(ExamQuestion question) {
+    setState(() => _session.redo(question.id));
   }
 
   void _handlePageChanged(int index) {
-    if (index == _currentIndex) return;
-    setState(() {
-      _currentIndex = index;
-      _hintQuestionId = null;
-    });
+    if (index == _session.currentIndex) return;
+    setState(() => _session.onPageChanged(index));
   }
 
   void _showTombstoneDetail(TombstoneMatch match) {
@@ -187,8 +133,8 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
   Widget build(BuildContext context) {
     final provider = context.watch<ExamBankProvider>();
     final knowledge = context.watch<KnowledgeProvider>();
-    final question = widget.questions[_currentIndex];
-    final session = _sessionFor(question, provider);
+    final question = _session.currentQuestion;
+    final session = _session.itemFor(question.id);
     final progress = provider.progressFor(question.id);
     final starred = progress.starred;
 
@@ -203,8 +149,9 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
               context,
               question: question,
               highlight: session.highlightTechniques,
-              onHighlightChanged: (value) =>
-                  setState(() => session.highlightTechniques = value),
+              onHighlightChanged: (value) => setState(
+                () => _session.setTechniqueHighlight(question.id, value),
+              ),
             ),
             icon: const Icon(Icons.lightbulb_outline),
           ),
@@ -227,7 +174,7 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
         itemCount: widget.questions.length,
         itemBuilder: (context, index) {
           final pageQuestion = widget.questions[index];
-          final pageSession = _sessionFor(pageQuestion, provider);
+          final pageSession = _session.itemFor(pageQuestion.id);
           return _buildQuestionBody(
             context,
             question: pageQuestion,
@@ -243,7 +190,7 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
   Widget _buildQuestionBody(
     BuildContext context, {
     required ExamQuestion question,
-    required _QuestionSessionState session,
+    required ExamQuestionSessionItem session,
     required ExamProgress progress,
     required KnowledgeProvider knowledge,
   }) {
@@ -315,14 +262,14 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
             onTombstoneTap: _showTombstoneDetail,
             onTap: submitted
                 ? null
-                : () => _toggleOption(question, session, option.label),
+                : () => _toggleOption(question, option.label),
           ),
         const SizedBox(height: 8),
         if (!submitted)
           FilledButton(
-            onPressed: session.selected.isEmpty
-                ? null
-                : () => unawaited(_submit(question, session)),
+            onPressed: session.canSubmit
+                ? () => unawaited(_submit(question))
+                : null,
             child: const Text('提交答案'),
           )
         else ...[
@@ -331,7 +278,7 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
               Expanded(child: _FeedbackCard(correct: correct)),
               const SizedBox(width: 8),
               TextButton(
-                onPressed: () => _redo(question, session),
+                onPressed: () => _redo(question),
                 child: const Text('重做'),
               ),
             ],
@@ -343,7 +290,7 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
               style: TextStyle(fontSize: 12, color: muted),
             ),
           ],
-          if (_hintQuestionId == question.id) ...[
+          if (_session.swipeHintQuestionId == question.id) ...[
             const SizedBox(height: 8),
             Text(
               '左右滑动切换题目',
@@ -370,7 +317,8 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
                 key: PageStorageKey<String>('examAnalysis-${question.id}'),
                 title: const Text('解析原文'),
                 initiallyExpanded: session.analysisExpanded,
-                onExpansionChanged: (value) => session.analysisExpanded = value,
+                onExpansionChanged: (value) =>
+                    _session.setAnalysisExpanded(question.id, value),
                 childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 expandedCrossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -391,15 +339,6 @@ class _ExamQuestionPageState extends State<ExamQuestionPage> {
       ],
     );
   }
-}
-
-class _QuestionSessionState {
-  _QuestionSessionState({required this.selected, required this.submitted});
-
-  Set<String> selected;
-  bool submitted;
-  bool highlightTechniques = false;
-  bool analysisExpanded = false;
 }
 
 class _SwipeLockPhysics extends ClampingScrollPhysics {
@@ -459,13 +398,10 @@ class _OptionTileState extends State<_OptionTile> {
       if (render.size.contains(local)) {
         final position = render.getPositionForOffset(local);
         final offset = position.offset - _prefix.length;
-        if (offset >= 0) {
-          for (final match in findTombstoneMatches(widget.option.text)) {
-            if (offset >= match.start && offset < match.end) {
-              widget.onTombstoneTap(match);
-              return;
-            }
-          }
+        final match = tombstoneMatchAt(widget.option.text, offset);
+        if (match != null) {
+          widget.onTombstoneTap(match);
+          return;
         }
       }
     }

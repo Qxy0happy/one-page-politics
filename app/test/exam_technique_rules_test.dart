@@ -48,6 +48,25 @@ void main() {
     });
   });
 
+  group('tombstoneMatchAt', () {
+    test('命中区间内任意偏移返回同一匹配', () {
+      const text = '生产力决定生产关系';
+
+      expect(tombstoneMatchAt(text, 3)?.word, '决定');
+      expect(tombstoneMatchAt(text, 4)?.word, '决定');
+    });
+
+    test('未命中、越界与空文本返回 null', () {
+      const text = '生产力决定生产关系';
+
+      expect(tombstoneMatchAt(text, 2), isNull);
+      expect(tombstoneMatchAt(text, 5), isNull);
+      expect(tombstoneMatchAt(text, -1), isNull);
+      expect(tombstoneMatchAt(text, text.length), isNull);
+      expect(tombstoneMatchAt('', 0), isNull);
+    });
+  });
+
   group('lastQuestionSentence', () {
     test('取最后一个非空句并保留标点', () {
       expect(

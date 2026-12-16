@@ -64,6 +64,15 @@ List<TombstoneMatch> findTombstoneMatches(String text) {
   return matches;
 }
 
+/// 在 [text] 的字符偏移处查找墓碑词命中；偏移越界或未命中返回 null。
+TombstoneMatch? tombstoneMatchAt(String text, int offset) {
+  if (offset < 0 || offset >= text.length) return null;
+  for (final match in findTombstoneMatches(text)) {
+    if (offset >= match.start && offset < match.end) return match;
+  }
+  return null;
+}
+
 /// 取题干最后一个非空句并保留句末标点；没有句末标点时返回整段。
 String lastQuestionSentence(String stem) {
   final sentences = splitMaterialSentences(stem);
