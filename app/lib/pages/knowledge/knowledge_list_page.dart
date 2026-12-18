@@ -12,6 +12,7 @@ import '../../services/knowledge_point_exporter.dart';
 import '../../services/knowledge_point_parser.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/knowledge_progress_banner.dart';
+import '../big_question_sentences_page.dart';
 import 'knowledge_detail_page.dart';
 
 typedef KnowledgeFilesPicker = Future<List<KnowledgeSourceFile>?> Function();
@@ -32,6 +33,16 @@ class KnowledgeListPage extends StatelessWidget {
       appBar: AppBar(
         title: const Text('知识点'),
         actions: [
+          IconButton(
+            key: const Key('openBigQuestionSentencesButton'),
+            tooltip: '大题句式',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const BigQuestionSentencesPage(),
+              ),
+            ),
+            icon: const Icon(Icons.format_quote_outlined),
+          ),
           IconButton(
             key: const Key('knowledgeImportButton'),
             tooltip: '导入知识点',
